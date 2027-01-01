@@ -70,7 +70,7 @@ class Generator {
   }
 
   private statement(): void {
-    switch (this.random(10)) {
+    switch (this.random(12)) {
       case 0:
       case 1:
         return this.declaration(this.random(4) === 0);
@@ -94,6 +94,9 @@ class Generator {
           this.lines.push(`agar (${this.expression('yesno', 1)}) { yelo ${value}; }`);
         }
         return;
+      case 8:
+      case 9:
+        return this.copyThenChange();
       default: {
         const args = Array.from({ length: this.random(3) + 1 }, () =>
           this.expression(this.pick(BASE_TYPES), 2),
@@ -117,6 +120,26 @@ class Generator {
     const target = isArray && this.random(3) > 0 ? `${name}[${this.index(name)}]` : name;
     const value = isArray && target === name ? this.array(type) : this.expression(type, 3);
     this.lines.push(`${target} = ${value};`);
+  }
+
+  /**
+   * Copies a variable, changes one of the two and prints both. Optimizers often get this wrong,
+   * and it would rarely come up by chance. Copied arrays are the same array.
+   */
+  private copyThenChange(): void {
+    const options = this.variables.filter((variable) => !variable.isFixed);
+    if (options.length === 0) return this.declaration(false);
+    const original = this.pick(options);
+    const { type, isArray } = original;
+    const copy = { ...original, name: `v${this.nextName++}` };
+    const places = [original, copy].map(({ name }) => (isArray ? `${name}[0]` : name));
+    this.lines.push(
+      `rakho ${copy.name} = ${original.name};`,
+      `bolo(${places.join(', ')});`,
+      `${this.pick(places)} = ${this.expression(type, 2)};`,
+      `bolo(${places.join(', ')});`,
+    );
+    this.variables.push(copy);
   }
 
   private loop(): void {
@@ -201,7 +224,8 @@ class Generator {
 
   /** Usually inside the array, but sometimes outside, which is E502. */
   private index(array: string): string {
-    return this.random(12) === 0 ? this.simple('number') : `kitne(${array}) - 1`;
+    if (this.random(12) === 0) return this.simple('number');
+    return this.pick(['0', `kitne(${array}) - 1`]); // arrays are never empty
   }
 
   private array(type: BaseType): string {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSource } from '../../../tests/support/phases';
 import { formatFunction } from '../ir/format';
+import { cleanUpControlFlow } from './cleanUpControlFlow';
 import { foldConstants } from './foldConstants';
 import { liveAtEnd } from './liveness';
 import { mergeCopies } from './mergeCopies';
@@ -287,6 +288,47 @@ describe('dead code elimination', () => {
     'rakho a = bharo(5, 0);',
   ])('removes what cannot fail: %s', (source) => {
     expect(cleaned(source)).toEqual(['return']);
+  });
+});
+
+describe('control flow cleanup', () => {
+  const cleaned = (source: string) => passText([cleanUpControlFlow], source);
+
+  it('takes the only possible side of a branch and removes the other', () => {
+    const source = (condition: string) =>
+      `agar (${condition}) { bolo(1); } warna { bolo(2); } bolo(3);`;
+    expect(cleaned(source('sahi')).filter((line) => line.startsWith('print'))).toEqual([
+      'print 1', 'print 3',
+    ]);
+    expect(cleaned(source('galat')).filter((line) => line.startsWith('print'))).toEqual([
+      'print 2', 'print 3',
+    ]);
+  });
+
+  it('jumps past blocks that only jump', () => {
+    const source = 'rakho a = sahi; agar (a) { } warna { } bolo(1);';
+    expect(cleaned(source)).toEqual([
+      'B0:', 'a = sahi', 'if a jump B3 else B3', 'B3:', 'print 1', 'return',
+    ]);
+  });
+
+  it.each([
+    'jabtak (sahi) { }',
+    'jabtak (sahi) { jabtak (sahi) { } }',
+    'jabtak (sahi) { choro; }',
+  ])('finishes, and keeps the endless loop: %s', (source) => {
+    const { ir, semantic } = buildSource(source);
+    const result = optimize(ir, semantic.symbols);
+    const { terminator } = result.ir.functions[0].blocks[result.ir.functions[0].blocks.length - 1];
+    expect(terminator.op).toBe('jump');
+    expect(formatFunction(result.ir.functions[0], semantic.symbols)).not.toContain('return');
+  });
+
+  it('removes a loop that never starts', () => {
+    const { ir, semantic } = buildSource('jabtak (1 > 2) { bolo(1); } bolo(2);');
+    const text = formatFunction(optimize(ir, semantic.symbols).ir.functions[0], semantic.symbols);
+    expect(text).not.toContain('print 1');
+    expect(text).toContain('print 2');
   });
 });
 

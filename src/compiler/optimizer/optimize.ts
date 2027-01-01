@@ -1,5 +1,6 @@
 import { formatInstr } from '../ir/format';
 import type { IRFunction, IRProgram, OptimizationStep, SymbolInfo } from '../shared/types';
+import { cleanUpControlFlow } from './cleanUpControlFlow';
 import { foldConstants } from './foldConstants';
 import { mergeCopies } from './mergeCopies';
 import type { Pass } from './pass';
@@ -18,6 +19,7 @@ const PASSES: readonly Pass[] = [
   shareSubexpressions,
   mergeCopies,
   removeDeadCode,
+  cleanUpControlFlow,
 ];
 
 export interface OptimizeResult {
