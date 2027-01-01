@@ -130,6 +130,7 @@ bolo(double(list[0]) + kitne(list));
 describe('every node of every SPEC sample', () => {
   const spec = readFileSync(new URL('../../../SPEC.md', import.meta.url), 'utf8');
   const samples = extractSpecExamples(spec).map(({ source }) => compile(source));
+  samples.push(compile('agar (sahi) { rakho unused = 1; }')); // no sample has a name without uses
 
   /** The names that a node and everything inside it are bound to, straight from the analyzer. */
   const boundIn = (semantic: SemanticResult, ids: number[]) =>
