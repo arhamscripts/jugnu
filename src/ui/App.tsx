@@ -16,8 +16,21 @@ import { TreePanel } from './tree/TreePanel';
 
 type ResultTab = 'output' | 'problems' | 'symbols';
 
+const SAMPLE = `// Factorial ka program
+scene factorial(n: number): number {
+  agar (n <= 1) { yelo 1; }
+  yelo n * factorial(n - 1);
+}
+
+rakho x: number = factorial(5);
+bolo("Jawab:", x);
+`;
+
+const NOT_COMPILED = 'Natija dekhne ke liye Compile dabayein.';
+const STOPPED_BY_ERRORS = 'Ye phase nahi chala, kyun ke code mein errors hain. Problems dekhein.';
+
 export function App() {
-  const [source, setSource] = useState('bolo(2 + 3);\n');
+  const [source, setSource] = useState(SAMPLE);
   const [result, setResult] = useState<CompileResult | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const [phase, setPhase] = useState<PhaseId>('tokens');
@@ -79,10 +92,6 @@ export function App() {
         <button type="button" className="primary" onClick={startOrStop}>
           {isRunning ? 'Stop' : 'Run'}
         </button>
-        <p className="note">
-          Abhi sirf <code>bolo</code>, poore numbers aur <code>+</code> chalte hain. Baaqi language
-          M2 mein aayegi.
-        </p>
       </header>
       <main>
         <div className="editor">
@@ -109,7 +118,13 @@ export function App() {
                 label: problems ? `Problems (${problems.length})` : 'Problems',
                 content: <ProblemsPanel diagnostics={problems} />,
               },
-              { id: 'symbols', label: 'Symbols', content: <SymbolsPanel /> },
+              {
+                id: 'symbols',
+                label: 'Symbols',
+                content: (
+                  <SymbolsPanel semantic={result?.semantic ?? null} missing={missingText(result)} />
+                ),
+              },
             ]}
           />
         </div>
@@ -118,11 +133,14 @@ export function App() {
   );
 }
 
+/** Why a phase has nothing to show. */
+function missingText(result: CompileResult | null): string {
+  return result ? STOPPED_BY_ERRORS : NOT_COMPILED;
+}
+
 function phaseTabs(result: CompileResult | null): Tab<PhaseId>[] {
   const status = phaseStatus(result);
-  const missing = result
-    ? 'Ye phase nahi chala, kyun ke code mein errors hain. Problems dekhein.'
-    : 'Natija dekhne ke liye Compile dabayein.';
+  const missing = missingText(result);
 
   const tab = (id: PhaseId, label: string, about: string, content: ReactNode) => ({
     id,

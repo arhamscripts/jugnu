@@ -6,7 +6,7 @@ export function CodePanel({ bytecode }: { bytecode: BytecodeProgram }) {
       {bytecode.functions.map(({ name, code, slotNames }) => (
         <section key={name}>
           <h2>{name}</h2>
-          <ol className="listing" start={0}>
+          <ol start={0}>
             {code.map((instr, index) => (
               <li key={index}>
                 <code>{formatBytecode(instr)}</code>

@@ -44,12 +44,23 @@ export function formatInstr(instr: Instr | Terminator, symbols: readonly SymbolI
   }
 }
 
-/** The lines of a function. Labels are added only when there is more than one block. */
+export interface FormattedBlock {
+  label: string | null; // null when the function has only one block, so nothing jumps to it
+  lines: string[];
+}
+
+export function formatBlocks(fn: IRFunction, symbols: readonly SymbolInfo[]): FormattedBlock[] {
+  return fn.blocks.map(({ id, instrs, terminator }) => ({
+    label: fn.blocks.length > 1 ? `B${id}:` : null,
+    lines: [...instrs, terminator].map((instr) => formatInstr(instr, symbols)),
+  }));
+}
+
+/** All the lines of a function, with its labels in between. */
 export function formatFunction(fn: IRFunction, symbols: readonly SymbolInfo[]): string[] {
-  return fn.blocks.flatMap(({ id, instrs, terminator }) => [
-    ...(fn.blocks.length > 1 ? [`B${id}:`] : []),
-    ...[...instrs, terminator].map((instr) => formatInstr(instr, symbols)),
-  ]);
+  return formatBlocks(fn, symbols).flatMap(({ label, lines }) =>
+    label === null ? lines : [label, ...lines],
+  );
 }
 
 function formatOperand(operand: Operand): string {

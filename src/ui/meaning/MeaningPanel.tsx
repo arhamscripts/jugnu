@@ -1,6 +1,7 @@
 import { allNodes } from '../../compiler/parser/childNodes';
 import { formatType } from '../../compiler/semantic/formatType';
 import type { Program, SemanticResult } from '../../compiler/shared/types';
+import { ScopeTree } from './ScopeTree';
 
 interface Props {
   source: string;
@@ -13,9 +14,10 @@ export function MeaningPanel({ source, program, semantic }: Props) {
     const type = semantic.types.get(node.id);
     return type ? [{ node, type }] : [];
   });
+  const hasErrors = semantic.diagnostics.some(({ severity }) => severity === 'error');
   return (
     <>
-      <p>✓ Koi ghalti nahi mili.</p>
+      <p>{hasErrors ? '✕ Is phase ko errors mile. Problems dekhein.' : '✓ Koi ghalti nahi mili.'}</p>
       <h2>Types</h2>
       {typed.length === 0 ? (
         <p className="note">Is program mein koi expression nahi hai.</p>
@@ -40,13 +42,7 @@ export function MeaningPanel({ source, program, semantic }: Props) {
         </table>
       )}
       <h2>Scopes</h2>
-      <ul>
-        {semantic.scopes.map(({ id, kind, symbolIds }) => (
-          <li key={id}>
-            {kind}: {symbolIds.length} naam
-          </li>
-        ))}
-      </ul>
+      <ScopeTree semantic={semantic} />
     </>
   );
 }

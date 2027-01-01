@@ -2,7 +2,7 @@
 
 Jugnu (firefly) is a small, statically typed language with Roman Urdu keywords. Its compiler runs in the browser and shows what happens in every phase.
 
-**Status:** milestone M1 (thin slice). `bolo(2 + 3);` goes through every phase and prints `5` on the VM. Only `bolo`, whole numbers and `+` work so far.
+**Status:** milestone M2 (full language). Every sample in `SPEC.md` runs on the VM. WebAssembly and the other optimizer passes come in M3.
 
 ## Getting started
 

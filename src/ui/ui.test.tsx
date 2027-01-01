@@ -4,11 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/index';
 import { App } from './App';
 import { CodePanel } from './code/CodePanel';
+import { IRPanel } from './ir/IRPanel';
 import { MeaningPanel } from './meaning/MeaningPanel';
+import { ScopeTree } from './meaning/ScopeTree';
 import { OptimizePanel } from './optimize/OptimizePanel';
 import { OutputPanel, type Run } from './output/OutputPanel';
 import { phaseStatus } from './phases/phaseStatus';
 import { ProblemsPanel } from './problems/ProblemsPanel';
+import { SymbolsPanel } from './symbols/SymbolsPanel';
 import { TokensPanel } from './tokens/TokensPanel';
 import { TreePanel } from './tree/TreePanel';
 
@@ -18,6 +21,7 @@ function textOf(element: ReactElement): string {
     .replace(/<[^>]+>/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -115,6 +119,35 @@ describe('phaseStatus', () => {
 
 it('the page starts with the sample program and nothing compiled', () => {
   const text = textOf(<App />);
-  expect(text).toContain('bolo(2 + 3);');
+  expect(text).toContain('scene factorial(n: number): number');
   expect(text).toContain('Compile dabayein');
+});
+
+describe('a program with functions and scopes', () => {
+  const { semantic: names, ir: blocks } = compile(
+    'scene f(a: number, b: text[]) {\n  agar (a > 0) { rakho c = a; bolo(c, b[0]); }\n}\nf(1, ["x"]);',
+  );
+  if (!names || !blocks) throw new Error('The program should compile');
+
+  it('Symbols shows each name, with the signature of functions and built-ins', () => {
+    const text = textOf(<SymbolsPanel semantic={names} missing="" />);
+    expect(text).toContain('f function (number, text[]) → khali global 1 1 dafa');
+    expect(text).toContain('c variable number block 2 2 1 dafa');
+    expect(text).toContain('bharo builtin (number, T) → T[] global – 0 dafa');
+    expect(text.indexOf('c variable')).toBeLessThan(text.indexOf('kitne builtin'));
+  });
+
+  it('Symbols explains why it is empty', () => {
+    expect(textOf(<SymbolsPanel semantic={null} missing="kyun" />)).toBe('kyun');
+  });
+
+  it('Meaning shows which scope is inside which', () => {
+    expect(textOf(<ScopeTree semantic={names} />)).toBe('global: f function 1: a, b block 2: c');
+  });
+
+  it('IR shows every function and labels its blocks', () => {
+    const text = textOf(<IRPanel ir={blocks} symbols={names.symbols} />);
+    expect(text).toContain('<main> t1 = ["x"]');
+    expect(text).toContain('f B0: t1 = a > 0 if t1 jump B1 else B2 B1:');
+  });
 });
