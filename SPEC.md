@@ -305,7 +305,7 @@ source → Lexer → Parser → Semantic → IR → Optimizer → Codegen → ru
 
 ### 7.1 Shared data contracts
 
-These types live in `src/compiler/shared/types.ts`. All five members must agree before changing them.
+These types live in `src/compiler/shared/types.ts`. Every phase and panel depends on them, so change this file first, then the types.
 
 ```ts
 type NodeId = number;
@@ -746,15 +746,7 @@ Pass
 
 ---
 
-## 12. Team and milestones
-
-| Member | Compiler part | UI part |
-|---|---|---|
-| A | Lexer, diagnostics catalog | editor, token panel, app layout |
-| B | Parser, error recovery | tree panel |
-| C | Semantic analysis, symbol table | meaning and symbol panels |
-| D | IR, optimizer | IR, graph and optimize panels |
-| E | VM, WebAssembly | code panel, step view, output |
+## 12. Milestones
 
 | Milestone | Done when |
 |---|---|

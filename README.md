@@ -23,6 +23,6 @@ Once a phase has tests, run only those with its folder name, such as `npm test -
 
 - `SPEC.md` defines the language, the compiler and the milestones. Read it first.
 - `CLAUDE.md` holds the project rules.
-- `src/compiler/` has one folder per phase. Each has a README with its job and owner.
+- `src/compiler/` has one folder per phase. Each has a README with its job.
 - `docs/report.md` is the technical report, and `docs/demo.md` the demo script with likely questions.
 - `tests/programs/` holds whole-program tests.

@@ -1,6 +1,6 @@
 # Page
 
-React components, one folder per panel. SPEC section 9 describes the page, and section 12 says who owns which panel. Only Member A edits `App.tsx`.
+React components, one folder per panel. SPEC section 9 describes the page.
 
 ## What every panel uses
 

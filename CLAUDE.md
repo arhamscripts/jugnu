@@ -1,6 +1,6 @@
 # Jugnu compiler
 
-Jugnu is a statically typed language with Roman Urdu keywords. Its compiler runs entirely in the browser and shows every compiler phase. This is a university project by a team of five students.
+Jugnu is a statically typed language with Roman Urdu keywords. Its compiler runs entirely in the browser and shows every compiler phase. This is a university project by one student.
 
 **Read `SPEC.md` before changing compiler behaviour.** It defines the grammar, types, error codes, data contracts and milestones. If the code and `SPEC.md` disagree, `SPEC.md` is right. If `SPEC.md` is unclear or wrong, stop and ask. Do not guess.
 
@@ -55,7 +55,7 @@ tests/
 4. **Never throw for user mistakes.** Return a `Diagnostic` with a code from SPEC section 6. Throw only for bugs in the compiler itself.
 5. **Never write message text in compiler code.** Add it to the catalog in both languages.
 6. **Keep the trace intact.** Every AST node has a span, every IR instruction has `origins`, and every bytecode instruction has its IR `id`. Optimizer passes must carry `origins` forward, because click-to-trace depends on them.
-7. **Do not change `shared/types.ts` without asking.** All five members depend on it.
+7. **Do not change `shared/types.ts` without asking.** Every phase and panel depends on it.
 8. **No `any`.** Use a `switch` with an exhaustive check for AST nodes and IR instructions.
 9. **Never weaken or delete a test to make it pass.** Fix the code, or ask if the test looks wrong.
 
@@ -72,13 +72,13 @@ Do not build features from a later milestone early. Ask before adding any depend
 
 ## Explain the work
 
-The students must defend this project in a viva. After each meaningful change, explain in plain language:
+The student must defend this project in a viva. After each meaningful change, explain in plain language:
 
 - what changed and which compiler concept it uses
 - why this approach was chosen over the obvious alternative
 - one question an examiner might ask about it
 
-Prefer clear code over clever code. Comment on *why*, not *what*. If a student asks to write something themselves, guide them instead of writing it for them.
+Prefer clear code over clever code. Comment on *why*, not *what*. If the student asks to write something themselves, guide them instead of writing it for them.
 
 ## Definition of done
 
@@ -104,5 +104,3 @@ Prefer clear code over clever code. Comment on *why*, not *what*. If a student a
 - Pushing directly to `main` is allowed once typecheck, lint and all tests pass
 - Branches are optional. If you use one, keep it to one task: `lexer/keyword-aliases`, `optimizer/constant-folding`
 - Small commits that say what changed and why
-- Every pull request is reviewed by a member who did not write it
-- Each member commits from their own account
