@@ -6,7 +6,9 @@ React components, one folder per panel. SPEC section 9 describes the page, and s
 
 - **Language:** put the panel's texts next to it with `texts(urdu, english)` and read them with `useTexts(TEXTS)`. Leaving one out is a type error. Example: `tokens/TokensPanel.tsx`.
 - **Tracing:** `useTrace()` gives the `trace` to highlight and a `select` function to call when the user picks something. `src/compiler/trace/types.ts` says which part of a trace belongs to which panel.
-- **Long lists:** wrap rows in `LongList`. It draws 500 at a time, highlights traced rows and jumps to them. Spread `mark` on each row.
+- **Long lists:** wrap rows in `LongList`. It draws 500 at a time, highlights traced rows and jumps to them. Spread `mark` on each row, and put the part to click in `<Pick pick={pick}>`. Headings between the rows are rows too, with null from `selectionOf`. Lists side by side each go in a `<div className="scroll-box">`.
+- **Styles:** a panel's own styles go in a `.css` file in its folder, which the panel imports. `styles.css` is for the whole page.
+- **Tests:** each panel has its tests in its own folder.
 
 ## Testing how a panel shows a trace
 

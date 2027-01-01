@@ -18,3 +18,19 @@ export function pageWithTraced<Row>(
   const first = rows.findIndex(isTraced);
   return first === -1 ? page : Math.floor(first / ROWS_PER_PAGE);
 }
+
+/** The row that a key moves to, or null if the key is not for moving. It stops at both ends. */
+export function pickAfterKey(key: string, current: number, count: number): number | null {
+  switch (key) {
+    case 'ArrowDown':
+      return Math.min(current + 1, count - 1);
+    case 'ArrowUp':
+      return Math.max(current - 1, 0);
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    default:
+      return null;
+  }
+}

@@ -10,10 +10,12 @@ import type { PhaseId } from './phases/phaseStatus';
 import { missingText, phaseTabs } from './phases/phaseTabs';
 import { ProblemsPanel } from './problems/ProblemsPanel';
 import { SymbolsPanel } from './symbols/SymbolsPanel';
+import { StepPanel } from './step/StepPanel';
 import { Tabs } from './tabs/Tabs';
+import { TraceBar } from './trace/TraceBar';
 import { TraceProvider } from './trace/TraceProvider';
 
-type ResultTab = 'output' | 'problems' | 'symbols';
+type ResultTab = 'output' | 'problems' | 'symbols' | 'step';
 
 const SAMPLE = `// Factorial ka program
 scene factorial(n: number): number {
@@ -98,6 +100,12 @@ export function App() {
     });
   }
 
+  /** Opens the step view. The program only moves when the user presses a button there. */
+  function openSteps() {
+    const compiled = result ?? compileSource();
+    if (compiled?.bytecode) setResultTab('step');
+  }
+
   const problems = result && [...result.diagnostics, ...(run?.error ? [run.error] : [])];
 
   return (
@@ -111,6 +119,9 @@ export function App() {
             </button>
             <button type="button" className="primary" onClick={startOrStop}>
               {isRunning ? 'Stop' : 'Run'}
+            </button>
+            <button type="button" onClick={openSteps}>
+              Step
             </button>
             <label className="choice">
               {t.backend}
@@ -134,6 +145,7 @@ export function App() {
               </select>
             </label>
           </header>
+          <TraceBar source={source} />
           <main>
             <div className="editor">
               <label htmlFor="source">Code</label>
@@ -174,6 +186,7 @@ export function App() {
                       />
                     ),
                   },
+                  { id: 'step', label: 'Steps', content: <StepPanel result={result} /> },
                 ]}
               />
             </div>

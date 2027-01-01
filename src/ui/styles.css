@@ -90,8 +90,45 @@ button[aria-disabled='true'] {
   box-shadow: -4px 0 0 var(--accent); /* outside, so it does not cover the text */
 }
 
+/* Looks like the text it holds. The whole row can be clicked, because `;` is a tiny target. */
+.pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.rows :is(tr, li):has(.pick) {
+  position: relative;
+}
+
+.pick::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.rows :is(tr, li):has(.pick:hover) {
+  background: var(--glow);
+}
+
+.scroll-box {
+  max-height: 60vh;
+  overflow: auto;
+  padding-left: 0.5rem; /* room for the bar of a traced row */
+}
+
+.trace-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 2.75rem; /* as high as with its button */
+}
+
 .parts {
   position: sticky;
+  z-index: 1; /* above the clickable rows */
   top: -0.75rem; /* the padding of the panel */
   display: flex;
   flex-wrap: wrap;

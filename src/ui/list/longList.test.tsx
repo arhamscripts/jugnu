@@ -5,7 +5,8 @@ import { KEPT_LINE } from '../../../tests/support/sampleTraces';
 import type { Trace } from '../../compiler/trace/types';
 import { TraceContext } from '../trace/traceContext';
 import { LongList } from './LongList';
-import { lastPage, pageWithTraced } from './pages';
+import { lastPage, pageWithTraced, pickAfterKey } from './pages';
+import { Pick } from './Pick';
 
 const numbers = (count: number) => Array.from({ length: count }, (_, i) => i);
 
@@ -38,11 +39,14 @@ describe('LongList', () => {
     <LongList
       rows={numbers(count)}
       isTraced={(id, trace) => trace.firstToken <= id && id <= trace.lastToken}
+      selectionOf={(id) => (id === 0 ? null : { kind: 'token', id })}
     >
       {(drawn) => (
         <ol>
-          {drawn.map(({ row, index, mark }) => (
-            <li key={row} {...mark}>{`row${index}`}</li>
+          {drawn.map(({ row, index, mark, pick }) => (
+            <li key={row} {...mark}>
+              <Pick pick={pick}>{`row${index}`}</Pick>
+            </li>
           ))}
         </ol>
       )}
@@ -56,7 +60,7 @@ describe('LongList', () => {
   it('draws a short list as it is', () => {
     const html = renderToStaticMarkup(list(500));
     expect(rowCount(html)).toBe(500);
-    expect(html).not.toContain('button');
+    expect(html).not.toContain('class="parts"');
   });
 
   it('draws 500 rows of a very long list, and says which', () => {
@@ -71,14 +75,29 @@ describe('LongList', () => {
     );
     expect(rowCount(html)).toBe(500);
     expect(html).toContain('200001 se 200500 tak');
-    expect(html.match(/<li aria-current="true">row\d+/g)).toEqual([
-      '<li aria-current="true">row200123',
-      '<li aria-current="true">row200124',
-      '<li aria-current="true">row200125',
-    ]);
+    const marked = Array.from(html.matchAll(/<li aria-current="true">.*?(row\d+)/g), ([, row]) => row);
+    expect(marked).toEqual(['row200123', 'row200124', 'row200125']);
   });
 
   it('marks nothing without a trace', () => {
     expect(renderToStaticMarkup(list(1200))).not.toContain('aria-current');
   });
+
+  const tabStops = (html: string) =>
+    Array.from(html.matchAll(/class="pick" tabindex="0">(row\d+)/gi), ([, row]) => row);
+
+  it('is one Tab stop: the first row that can be picked, or else the traced row', () => {
+    expect(tabStops(renderToStaticMarkup(list(1200)))).toEqual(['row1']); // row 0 is a heading
+    const html = renderToStaticMarkup(traced({ ...KEPT_LINE, firstToken: 700, lastToken: 702 }, 1200));
+    expect(tabStops(html)).toEqual(['row700']);
+  });
+});
+
+it('pickAfterKey moves with the arrows, Home and End, and stops at both ends', () => {
+  const after = (key: string) => [0, 1, 2].map((current) => pickAfterKey(key, current, 3));
+  expect(after('ArrowDown')).toEqual([1, 2, 2]);
+  expect(after('ArrowUp')).toEqual([0, 0, 1]);
+  expect(after('Home')).toEqual([0, 0, 0]);
+  expect(after('End')).toEqual([2, 2, 2]);
+  expect(after('Enter')).toEqual([null, null, null]); // left to the button
 });
