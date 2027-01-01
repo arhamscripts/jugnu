@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { textOf } from '../../../tests/support/markup';
+import { LanguageContext } from '../language/language';
 import { OutputPanel, type Run } from './OutputPanel';
 
 describe('Output', () => {
@@ -29,5 +30,20 @@ describe('Output', () => {
     const text = textOf(<OutputPanel run={{ status: 'crashed', output: '1\n', error: null }} />);
     expect(text).toContain('1 ✕');
     expect(text).toContain('Jugnu ki apni ghalti');
+  });
+
+  it('Output is in the language of the page', () => {
+    const show = (run: Run | null) =>
+      textOf(
+        <LanguageContext value="en">
+          <OutputPanel run={run} />
+        </LanguageContext>,
+      );
+    const empty = { output: '', error: null };
+    expect(show(null)).toBe('Press Run to run the program.');
+    expect(show({ status: 'running', ...empty })).toBe('The program is running…');
+    expect(show({ status: 'ended', ...empty })).toContain('printed nothing');
+    expect(show({ status: 'crashed', ...empty })).toContain('a fault in Jugnu itself');
+    expect(show({ status: 'vm-only', ...empty })).toMatch(/too big for WebAssembly.*Choose VM/);
   });
 });

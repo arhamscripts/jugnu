@@ -20,15 +20,22 @@ export interface VmState {
   frames: string[]; // function names, outermost first
 }
 
-interface Frame {
+/** One instruction in the code of one function. */
+export interface Place {
   fn: BytecodeFunction;
-  position: number; // index of the next instruction
+  position: number; // index in the function's code
+}
+
+interface Frame extends Place {
+  // `position` is the next instruction
   slots: (Value | null)[];
 }
 
 /** A stack machine: instructions take their inputs from the stack and put results back on it. */
 export class Vm {
   error: Diagnostic | null = null; // the runtime error that stopped the program
+  /** Which instruction that was, and the machine at that moment, which is gone afterwards. */
+  failure: { place: Place; state: VmState } | null = null;
   private readonly stack: Value[] = [];
   private readonly frames: Frame[] = [];
 
@@ -56,10 +63,38 @@ export class Vm {
     return this.frames.length === 0;
   }
 
+  /** How many calls are open, with <main> as the first. */
+  get depth(): number {
+    return this.frames.length;
+  }
+
+  get stepCount(): number {
+    return this.steps;
+  }
+
+  /** The instruction that runs next, or null when the program has ended. */
+  get place(): Place | null {
+    const frame = this.frames.at(-1);
+    return frame ? { fn: frame.fn, position: frame.position } : null;
+  }
+
   /** The source of the instruction that runs next, or null when the program has ended. */
   get currentSpan(): Span | null {
     const frame = this.frames.at(-1);
     return frame ? (this.program.blame.get(frame.fn.code[frame.position].id) ?? null) : null;
+  }
+
+  /** A copy of the machine's state. Arrays are not copied, because they can be huge. */
+  get state(): VmState {
+    const frame = this.frames.at(-1);
+    return {
+      current: frame ? frame.fn.code[frame.position] : null,
+      stack: [...this.stack],
+      variables: frame
+        ? frame.fn.slotNames.map((name, slot) => ({ name, value: frame.slots[slot] }))
+        : [],
+      frames: this.frames.map(({ fn }) => fn.name),
+    };
   }
 
   /**
@@ -73,15 +108,7 @@ export class Vm {
   /** Runs one instruction and returns a copy of the machine's state. */
   step(): VmState {
     this.execute();
-    const frame = this.frames.at(-1);
-    return {
-      current: frame ? frame.fn.code[frame.position] : null,
-      stack: [...this.stack],
-      variables: frame
-        ? frame.fn.slotNames.map((name, slot) => ({ name, value: frame.slots[slot] }))
-        : [],
-      frames: this.frames.map(({ fn }) => fn.name),
-    };
+    return this.state;
   }
 
   private execute(): void {
@@ -253,6 +280,11 @@ export class Vm {
     const span = this.program.blame.get(instr.id);
     if (!span) throw new Error(`Compiler bug: instruction ${instr.id} has no source position`);
     this.error = { code, severity: 'error', phase: 'runtime', span, args };
+    const frame = this.frames.at(-1);
+    if (frame) {
+      frame.position--; // back from the next instruction to this one
+      this.failure = { place: { fn: frame.fn, position: frame.position }, state: this.state };
+    }
     this.frames.length = 0;
   }
 

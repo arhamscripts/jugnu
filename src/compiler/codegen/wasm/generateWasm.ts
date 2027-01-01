@@ -95,6 +95,7 @@ function withWhatItNeeds(functions: WasmFunction[]): WasmModule {
     exports: [
       { name: 'main', kind: 'function', item: MAIN },
       { name: 'lastCall', kind: 'global', item: 'lastCall' },
+      { name: 'depth', kind: 'global', item: 'depth' },
     ],
   };
 }

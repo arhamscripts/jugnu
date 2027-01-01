@@ -1,0 +1,15 @@
+.bytecode ol {
+  margin: 0;
+  padding-left: 3.5rem; /* room for numbers with five digits */
+}
+
+.wat {
+  min-width: max-content; /* so the highlight covers a long line to its end */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wat code {
+  white-space: pre; /* the indentation shows what is inside what */
+}

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { run, runInWasm } from '../../../../tests/support/run';
+import { Vm } from '../../../runtime/vm';
 import { WasmHost } from '../../../runtime/wasmHost';
 import { runWasm } from '../../../worker/runWasm';
+import { formatDiagnostic } from '../../diagnostics/catalog';
 import { compile, type CompileResult } from '../../index';
 
 function compiled(source: string): CompileResult & { wasm: NonNullable<CompileResult['wasm']> } {
@@ -121,6 +123,27 @@ describe('the call stack of the browser', () => {
     const allLive = source.replace('yelo f(n - 1)', `rakho r = f(n - 1); ${uses} yelo r`);
     expect(run(allLive, 'VM', false).errors).toEqual([]);
     expect(resultOf(allLive)).toEqual({ output: 'shuru\n', errors: [{ code: 'E505', line: 403 }] });
+
+    // The message names the real depth, which is less than our limit, and suggests the VM.
+    const { error } = runInWasm(compiled(allLive).wasm.program);
+    if (!error) throw new Error('The program should fail');
+    expect(Object.keys(error.args)).toEqual(['depth']);
+    const depth = Number(error.args.depth);
+    expect(Number.isInteger(depth) && depth >= 1 && depth <= 999).toBe(true);
+    for (const language of ['ur', 'en'] as const) {
+      const text = formatDiagnostic(error, language);
+      expect(text).toContain(`\`${depth}\``);
+      expect(text).toContain('VM');
+    }
+  });
+
+  it('keeps the limit in the usual E505, as on the VM', () => {
+    const { bytecode, wasm } = compiled('scene f() { f(); }\nf();');
+    if (!bytecode) throw new Error('The program should compile');
+    const vm = new Vm(bytecode);
+    vm.run();
+    expect(vm.error).toMatchObject({ code: 'E505', args: { limit: '1000' } });
+    expect(runInWasm(wasm.program).error).toEqual(vm.error);
   });
 });
 
