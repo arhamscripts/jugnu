@@ -1,0 +1,5 @@
+bolo("shuru");
+rakho s = "ha";
+jabtak (sahi) {
+  s = s + s;
+}

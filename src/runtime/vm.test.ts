@@ -147,7 +147,11 @@ it('stops a program that prints too many lines, and keeps the lines before that'
   const vm = new Vm(bytecodeFor('jabtak (sahi) {\n  bolo("x");\n}'), { printedLines: 3 });
   vm.run();
   expect(vm.output).toBe('x\nx\nx\n');
-  expect(vm.error).toMatchObject({ code: 'E508', args: { limit: '3' }, span: { line: 2 } });
+  expect(vm.error).toMatchObject({
+    code: 'E508',
+    args: { limit: '3', unit: '<lines>' },
+    span: { line: 2 },
+  });
 });
 
 it('can run in slices and say where it is', () => {
@@ -156,4 +160,61 @@ it('can run in slices and say where it is', () => {
   expect([vm.output, vm.isFinished, vm.currentSpan?.line]).toEqual(['1\n', false, 2]);
   vm.run();
   expect([vm.output, vm.isFinished, vm.currentSpan]).toEqual(['1\n2\n', true, null]);
+});
+
+/** Runs with the real limits. `text` is a variable, so the long literal is written only once. */
+function runWithText(length: number, source: string) {
+  const vm = new Vm(bytecodeFor(`rakho text1 = "${'a'.repeat(length)}";\n${source}`));
+  vm.run();
+  return vm;
+}
+
+describe('printed characters', () => {
+  it('allows exactly the limit, counting the line end', () => {
+    const vm = runWithText(999_999, 'bolo(text1);');
+    expect(vm.error).toBeNull();
+    expect(vm.output).toHaveLength(1_000_000);
+  });
+
+  it('stops before the print that passes the limit', () => {
+    const vm = runWithText(999_998, 'bolo(text1);\nbolo("");\nbolo("");');
+    expect(vm.output).toHaveLength(1_000_000);
+    expect(vm.error).toMatchObject({
+      code: 'E508',
+      args: { limit: '1000000', unit: '<characters>' },
+      span: { line: 4 },
+    });
+  });
+
+  it('counts the spaces between values', () => {
+    expect(runWithText(499_999, 'bolo(text1, text1);').error).toBeNull();
+    expect(runWithText(500_000, 'bolo(text1, text1);').error).toMatchObject({ code: 'E508' });
+  });
+});
+
+describe('text limits', () => {
+  it('allows one text of exactly the limit, and stops the join just over it', () => {
+    expect(runWithText(999_999, 'rakho b = text1 + "b"; bolo(b == "");').error).toBeNull();
+    expect(runWithText(999_999, 'bolo(1);\nrakho b = text1 +\n "bb";')).toMatchObject({
+      output: '1\n',
+      error: { code: 'E509', args: {}, span: { line: 3 } },
+    });
+  });
+
+  it('allows exactly the total for one run, where each text costs its length plus 16', () => {
+    const joins = (count: number) =>
+      `phirse (rakho i = 0; i < ${count}; i = i + 1) { rakho b = text1 + ""; }`;
+    expect(runWithText(999_984, joins(50)).error).toBeNull();
+    expect(runWithText(999_984, joins(51)).error).toMatchObject({ code: 'E509' });
+  });
+
+  it('counts text(x) the same way, but not literals', () => {
+    const run = (source: string, textUnits: number) => {
+      const vm = new Vm(bytecodeFor(source), { textUnits });
+      vm.run();
+      return vm.error?.code;
+    };
+    expect(run('rakho a = text(123); rakho b = text("45"); bolo("free");', 19 + 18)).toBeUndefined();
+    expect(run('rakho a = text(123); rakho b = text("45"); bolo("free");', 19 + 17)).toBe('E509');
+  });
 });

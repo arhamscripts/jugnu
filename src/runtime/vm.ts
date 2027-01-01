@@ -8,6 +8,7 @@ import {
   addInt32, divInt32, modInt32, mulInt32, negInt32, subInt32, truncateToInt32,
 } from './int32';
 import { DEFAULT_LIMITS, type Limits } from './limits';
+import { TextBudget } from './textBudget';
 import { formatValue, type ArrayValue, type BaseValue, type Value } from './value';
 
 /** What the step view shows after an instruction has run. */
@@ -32,6 +33,7 @@ export class Vm {
   private readonly frames: Frame[] = [];
 
   private readonly limits: Limits;
+  private readonly texts: TextBudget;
   private steps = 0;
   private usedArraySlots = 0;
   private printedLines = 0;
@@ -41,6 +43,7 @@ export class Vm {
     limits: Partial<Limits> = {},
   ) {
     this.limits = { ...DEFAULT_LIMITS, ...limits };
+    this.texts = new TextBudget(this.limits);
     this.enter(program.functions[0], []);
   }
 
@@ -140,8 +143,7 @@ export class Vm {
 
       case 'CONCAT': {
         const right = this.popText();
-        this.stack.push({ type: 'text', value: this.popText() + right });
-        return;
+        return this.pushNewText(instr, this.texts.join(this.popText(), right));
       }
 
       case 'EQ':
@@ -178,8 +180,7 @@ export class Vm {
       case 'TO_F':
         return this.pushDecimal(this.popNumber());
       case 'TO_S':
-        this.stack.push({ type: 'text', value: formatValue(this.popBase()) });
-        return;
+        return this.pushNewText(instr, this.texts.convert(this.popBase()));
 
       case 'NEW_ARRAY':
         return this.pushArray(instr, this.popManyBase(instr.count));
@@ -209,12 +210,8 @@ export class Vm {
       case 'LENGTH':
         return this.pushNumber(this.popArray().items.length);
 
-      case 'PRINT': {
-        const limit = this.limits.printedLines;
-        if (++this.printedLines > limit) return this.fail(instr, 'E508', { limit: String(limit) });
-        this.output += `${this.popManyBase(instr.count).map(formatValue).join(' ')}\n`;
-        return;
-      }
+      case 'PRINT':
+        return this.print(instr, this.popManyBase(instr.count).map(formatValue));
       case 'JUMP':
         frame.position = instr.target;
         return;
@@ -251,6 +248,19 @@ export class Vm {
     this.frames.length = 0;
   }
 
+  private print(instr: BytecodeInstr, texts: string[]): void {
+    const { printedLines, printedUnits } = this.limits;
+    if (++this.printedLines > printedLines) {
+      return this.fail(instr, 'E508', { limit: String(printedLines), unit: '<lines>' });
+    }
+    // One more for each text: the space after it, or the line end after the last one.
+    const added = texts.reduce((total, text) => total + text.length + 1, 0);
+    if (this.output.length + added > printedUnits) {
+      return this.fail(instr, 'E508', { limit: String(printedUnits), unit: '<characters>' });
+    }
+    this.output += `${texts.join(' ')}\n`;
+  }
+
   private failIndex(instr: BytecodeInstr, index: number, length: number): void {
     this.fail(instr, 'E502', { index: String(index), length: String(length) });
   }
@@ -263,6 +273,12 @@ export class Vm {
     if (!this.hasRoomFor(items.length)) return this.fail(instr, 'E506');
     this.usedArraySlots += items.length + 1;
     this.stack.push({ type: 'array', items });
+  }
+
+  /** `text` is null if it would have passed a limit. */
+  private pushNewText(instr: BytecodeInstr, text: string | null): void {
+    if (text === null) return this.fail(instr, 'E509');
+    this.stack.push({ type: 'text', value: text });
   }
 
   private pushNumber(value: number): void {
