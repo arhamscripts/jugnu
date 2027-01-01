@@ -1,7 +1,6 @@
-import type { BytecodeProgram } from '../compiler/codegen/vm/bytecode';
-import { execute } from './execute';
+import { execute, type Job } from './execute';
 
 // This file runs inside the worker. The page starts it through runProgram.
-self.onmessage = ({ data }: MessageEvent<BytecodeProgram>) => {
+self.onmessage = ({ data }: MessageEvent<Job>) => {
   execute(data, (message) => self.postMessage(message));
 };

@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bytecodeFor } from '../../tests/support/phases';
-import { execute, type WorkerMessage } from './execute';
+import { compile } from '../compiler/index';
+import { execute, type Backend, type Job, type WorkerMessage } from './execute';
 import { runProgram, type WorkerLike } from './runProgram';
 
-describe('execute', () => {
-  function messagesFrom(source: string, stepsBetweenMessages?: number): WorkerMessage[] {
+function jobFor(source: string, backend: Backend): Job {
+  const { bytecode, wasm } = compile(source);
+  if (!bytecode || !wasm) throw new Error('The program should compile');
+  return backend === 'vm'
+    ? { backend, program: bytecode }
+    : { backend, program: wasm.program };
+}
+
+describe.each(['vm', 'wasm'] as const)('execute on %s', (backend) => {
+  function messagesFrom(source: string): WorkerMessage[] {
     const messages: WorkerMessage[] = [];
-    execute(bytecodeFor(source), (message) => messages.push(message), stepsBetweenMessages);
+    execute(jobFor(source, backend), (message) => messages.push(message));
     return messages;
   }
 
@@ -21,21 +29,25 @@ describe('execute', () => {
   });
 
   it('reports progress without repeating output', () => {
-    const messages = messagesFrom('bolo(1);\nbolo(2);\nbolo(3);', 2);
-    expect(messages.slice(0, -1).every((message) => message.kind === 'progress')).toBe(true);
-    expect(messages[0]).toMatchObject({ output: '1\n', at: { line: 2 } });
-    expect(messages.map((message) => message.output).join('')).toBe('1\n2\n3\n');
+    const messages = messagesFrom(
+      'rakho i = 0;\nbolo("shuru");\njabtak (i < 1500000) {\n  i = i + 1;\n}\nbolo("khatam");',
+    );
+    expect(messages.length).toBeGreaterThan(1);
+    expect(messages[0]).toMatchObject({ kind: 'progress', output: 'shuru\n' });
+    const at = messages[0].kind === 'progress' ? messages[0].at : null;
+    expect([3, 4]).toContain(at?.line);
+    expect(messages.map(({ output }) => output).join('')).toBe('shuru\nkhatam\n');
     expect(messages.at(-1)).toMatchObject({ kind: 'done', error: null });
   });
 
   it('gives the worker only data that can be copied to another thread', () => {
-    const program = bytecodeFor('scene f(a: number[]) { bolo(a[0]); } f([1]);');
-    expect(structuredClone(program)).toEqual(program);
+    const job = jobFor('scene f(a: text[]) { bolo(a[0]); } f(["a"]);', backend);
+    expect(structuredClone(job)).toEqual(job);
   });
 });
 
-describe('runProgram', () => {
-  const program = bytecodeFor('bolo(1);\nbolo(2);');
+describe.each(['vm', 'wasm'] as const)('runProgram on %s', (backend) => {
+  const job = jobFor('bolo(1);\nbolo(2);', backend);
   const span = { start: 9, end: 17, line: 2, column: 1 };
   const handlers = { onOutput: vi.fn(), onEnd: vi.fn(), onCrash: vi.fn() };
   const postMessage = vi.fn();
@@ -55,7 +67,7 @@ describe('runProgram', () => {
         this.onmessage?.(new MessageEvent('message', { data }));
       },
     };
-    stop = runProgram(program, handlers, () => worker);
+    stop = runProgram(job, handlers, () => worker);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -63,7 +75,7 @@ describe('runProgram', () => {
   });
 
   it('sends the program and passes on its output and end', () => {
-    expect(postMessage).toHaveBeenCalledWith(program);
+    expect(postMessage).toHaveBeenCalledWith(job);
     worker.send({ kind: 'progress', output: '1\n', at: span });
     worker.send({ kind: 'done', output: '2\n', error: null });
     expect(handlers.onOutput.mock.calls).toEqual([['1\n'], ['2\n']]);
@@ -105,7 +117,7 @@ describe('runProgram', () => {
     const noWorker = () => {
       throw new Error('blocked');
     };
-    expect(() => runProgram(program, handlers, noWorker)()).not.toThrow();
+    expect(() => runProgram(job, handlers, noWorker)()).not.toThrow();
     expect(handlers.onCrash).toHaveBeenCalledOnce();
   });
 
@@ -116,7 +128,7 @@ describe('runProgram', () => {
     postMessage.mockImplementationOnce(() => {
       throw new Error('cannot be copied');
     });
-    runProgram(program, handlers, () => worker);
+    runProgram(job, handlers, () => worker);
     vi.advanceTimersByTime(20_000);
     expect(handlers.onCrash).toHaveBeenCalledOnce();
     expect(handlers.onEnd).not.toHaveBeenCalled();

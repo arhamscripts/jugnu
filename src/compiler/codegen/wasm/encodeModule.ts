@@ -72,14 +72,8 @@ function encodeBody(fn: WasmFunction, names: Names): ByteWriter {
   for (const { type } of fn.locals) body.unsigned(1).byte(VALUE_TYPES[type]);
 
   const locals = indexes([...fn.params, ...fn.locals].map(({ name }) => name));
-  const labels: (string | null)[] = []; // the open blocks, outermost first
-  // A branch says how many open blocks to jump out of, not which one.
-  const depthOf = (label: string): number => {
-    const position = labels.lastIndexOf(label);
-    if (position === -1) throw new Error(`Compiler bug: no open block ${label}`);
-    return labels.length - 1 - position;
-  };
-  for (const instr of fn.code) encodeInstr(body, instr, { ...names, locals }, labels, depthOf);
+  const open = new OpenBlocks();
+  for (const instr of fn.code) encodeInstr(body, instr, { ...names, locals }, open);
   return body.byte(SIMPLE_OPCODES.end);
 }
 
@@ -87,11 +81,10 @@ function encodeInstr(
   body: ByteWriter,
   instr: WasmInstr,
   names: Names & { locals: ReadonlyMap<string, number> },
-  labels: (string | null)[],
-  depthOf: (label: string) => number,
+  open: OpenBlocks,
 ): void {
   if (isSimple(instr)) {
-    if (instr.op === 'end') labels.pop();
+    if (instr.op === 'end') open.end();
     body.byte(SIMPLE_OPCODES[instr.op]);
     return;
   }
@@ -116,25 +109,19 @@ function encodeInstr(
     case 'block':
     case 'loop':
       body.byte(instr.op === 'block' ? 0x02 : 0x03, NO_RESULT);
-      labels.push(instr.label);
+      open.start(instr.label);
       return;
     case 'if':
       body.byte(0x04, NO_RESULT);
-      labels.push(null);
+      open.start(null);
       return;
     case 'br':
-      body.byte(0x0c).unsigned(depthOf(instr.label));
+      body.byte(0x0c).unsigned(open.depthOf(instr.label));
       return;
-    case 'br_table': {
+    case 'br_table':
       body.byte(0x0e).unsigned(instr.labels.length - 1);
-      const positions = new Map(labels.map((label, position) => [label, position]));
-      for (const label of instr.labels) {
-        const position = positions.get(label);
-        if (position === undefined) throw new Error(`Compiler bug: no open block ${label}`);
-        body.unsigned(labels.length - 1 - position);
-      }
+      for (const label of instr.labels) body.unsigned(open.depthOf(label));
       return;
-    }
     // The first number after the opcode is the alignment, as a power of two.
     case 'i32.load':
       body.byte(0x28, 2).unsigned(instr.offset);
@@ -148,6 +135,31 @@ function encodeInstr(
     case 'f64.store':
       body.byte(0x39, 3).unsigned(instr.offset);
       return;
+  }
+}
+
+/**
+ * The blocks around the current instruction. A branch does not name its block. It says how many
+ * open blocks to jump out of. The map makes that fast, because big programs have thousands.
+ */
+class OpenBlocks {
+  private readonly labels: (string | null)[] = []; // outermost first
+  private readonly positions = new Map<string, number>();
+
+  start(label: string | null): void {
+    if (label !== null) this.positions.set(label, this.labels.length);
+    this.labels.push(label);
+  }
+
+  end(): void {
+    const label = this.labels.pop();
+    if (label) this.positions.delete(label);
+  }
+
+  depthOf(label: string): number {
+    const position = this.positions.get(label);
+    if (position === undefined) throw new Error(`Compiler bug: no open block ${label}`);
+    return this.labels.length - 1 - position;
   }
 }
 

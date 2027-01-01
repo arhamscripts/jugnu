@@ -26,9 +26,9 @@ export function OptimizePanel({ before, result, symbols }: Props) {
         <p className="note">Kuch badalne ki zaroorat nahi thi.</p>
       ) : (
         <ul>
-          {result.steps.map(({ pass, before: old, after }, index) => (
+          {result.steps.map(({ round, functionName, pass, before: old, after }, index) => (
             <li key={index}>
-              {pass}: <code>{old}</code> → {after === null ? 'hata diya' : <code>{after}</code>}
+              Round {round}, {functionName}, {pass}: <code>{old}</code> → {after === null ? 'hata diya' : <code>{after}</code>}
             </li>
           ))}
         </ul>

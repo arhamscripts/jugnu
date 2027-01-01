@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CompileResult } from '../compiler/index';
+import type { Backend, Job } from '../worker/execute';
 import { runProgram } from '../worker/runProgram';
 import { CodePanel } from './code/CodePanel';
 import { compileSafely } from './compileSafely';
@@ -34,6 +35,7 @@ export function App() {
   const [source, setSource] = useState(SAMPLE);
   const [result, setResult] = useState<CompileResult | null>(null);
   const [run, setRun] = useState<Run | null>(null);
+  const [backend, setBackend] = useState<Backend>('vm');
   const [phase, setPhase] = useState<PhaseId>('tokens');
   const [resultTab, setResultTab] = useState<ResultTab>('output');
 
@@ -70,12 +72,14 @@ export function App() {
       setRun({ ...run, status: 'ended' });
       return;
     }
-    const bytecode = compileSource()?.bytecode;
-    if (!bytecode) return;
+    const { bytecode, wasm } = compileSource() ?? {};
+    if (!bytecode || !wasm) return;
+    const job: Job =
+      backend === 'vm' ? { backend, program: bytecode } : { backend, program: wasm.program };
     setRun({ status: 'running', output: '', error: null });
     setResultTab('output');
     const update = (change: (run: Run) => Run) => setRun((current) => current && change(current));
-    stopProgram.current = runProgram(bytecode, {
+    stopProgram.current = runProgram(job, {
       onOutput: (text) => update((current) => ({ ...current, output: current.output + text })),
       onEnd: (error) => update((current) => ({ ...current, status: 'ended', error })),
       onCrash: () => update((current) => ({ ...current, status: 'crashed' })),
@@ -94,6 +98,17 @@ export function App() {
         <button type="button" className="primary" onClick={startOrStop}>
           {isRunning ? 'Stop' : 'Run'}
         </button>
+        <label className="backend">
+          Kis par chalana hai?
+          <select
+            value={backend}
+            disabled={isRunning}
+            onChange={(event) => setBackend(event.target.value as Backend)}
+          >
+            <option value="vm">VM</option>
+            <option value="wasm">WebAssembly</option>
+          </select>
+        </label>
       </header>
       <main>
         <div className="editor">
@@ -203,8 +218,10 @@ function phaseTabs(result: CompileResult | null): Tab<PhaseId>[] {
     tab(
       'code',
       'Code',
-      'Aakhir mein IR se bytecode banta hai. Jugnu VM isay ek stack ki madad se chalati hai.',
-      result?.bytecode && <CodePanel bytecode={result.bytecode} />,
+      'Aakhir mein IR se do cheezein banti hain: Jugnu VM ke liye bytecode, aur browser ke liye WebAssembly. Dono ka natija ek jaisa hota hai.',
+      result?.bytecode && result.wasm && (
+        <CodePanel bytecode={result.bytecode} wat={result.wasm.wat} />
+      ),
     ),
   ];
 }

@@ -27,10 +27,10 @@ function textOf(element: ReactElement): string {
 }
 
 const good = compile('bol(2 + 3);');
-if (!good.semantic || !good.ir || !good.optimized || !good.bytecode) {
+if (!good.semantic || !good.ir || !good.optimized || !good.bytecode || !good.wasm) {
   throw new Error('The sample program should compile');
 }
-const { semantic, ir, optimized, bytecode } = good;
+const { semantic, ir, optimized, bytecode, wasm } = good;
 
 describe('panels', () => {
   it('Tokens shows the typed spelling and the canonical keyword', () => {
@@ -50,16 +50,17 @@ describe('panels', () => {
     expect(textOf(panel)).toContain('2 + 3 number 2 number 3 number');
   });
 
-  it('Optimize shows both versions and the change', () => {
+  it('Optimize shows both versions, and each change with its round and function', () => {
     const text = textOf(<OptimizePanel before={ir} result={optimized} symbols={semantic.symbols} />);
     expect(text).toContain('<main> t1 = 2 + 3 print t1 return');
-    expect(text).toContain('constant-folding: t1 = 2 + 3 → t1 = 5');
+    expect(text).toContain('Round 1, <main>, constant-folding: t1 = 2 + 3 → t1 = 5');
   });
 
-  it('Code shows the bytecode', () => {
-    expect(textOf(<CodePanel bytecode={bytecode} />)).toContain(
-      'PUSH 5 PRINT 1 RETURN',
-    );
+  it('Code shows the bytecode beside the WAT', () => {
+    const text = textOf(<CodePanel bytecode={bytecode} wat={wasm.wat} />);
+    expect(text).toContain('PUSH 5 PRINT 1 RETURN');
+    expect(text).toContain('(module');
+    expect(text).toContain('i32.const 5 call $host.printNumber');
   });
 
   it('Output tells apart a program that has not run, printed nothing, or is still running', () => {
@@ -127,6 +128,7 @@ it('the page starts with the sample program and nothing compiled', () => {
   const text = textOf(<App />);
   expect(text).toContain('scene factorial(n: number): number');
   expect(text).toContain('Compile dabayein');
+  expect(renderToStaticMarkup(<App />)).toContain('<option value="vm" selected="">');
 });
 
 describe('a program with functions and scopes', () => {
