@@ -1,0 +1,11 @@
+.changes {
+  margin: 0;
+  padding: 0;
+  line-height: 1.7;
+  list-style: none;
+}
+
+.changes .reason {
+  margin: 0;
+  padding-left: 1rem;
+}

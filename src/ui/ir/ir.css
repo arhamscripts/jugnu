@@ -1,0 +1,18 @@
+.ir {
+  margin: 0;
+  padding: 0;
+  line-height: 1.7;
+  list-style: none;
+}
+
+.ir .function:not(:first-child) {
+  margin-top: 0.75rem;
+}
+
+.ir .label {
+  padding-left: 1rem;
+}
+
+.ir .instr {
+  padding-left: 2rem;
+}
