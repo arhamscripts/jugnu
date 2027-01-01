@@ -114,21 +114,37 @@ function generateFunction(fn: IRFunction): BytecodeFunction {
         if (instr.value) return notBuiltYet('returning a value');
         code.push({ id, op: 'RETURN' });
         return;
+      case 'jump':
+        code.push({ id, op: 'JUMP', target: instr.target });
+        return;
+      case 'branch':
+        push(id, instr.cond);
+        code.push({ id, op: 'JUMP_IF_FALSE', target: instr.ifFalse });
+        code.push({ id, op: 'JUMP', target: instr.ifTrue });
+        return;
       case 'call':
       case 'newArray':
       case 'fillArray':
       case 'load':
       case 'store':
       case 'length':
-      case 'jump':
-      case 'branch':
         return notBuiltYet(instr.op);
     }
   }
 
+  // A jump can go to a block that has no address yet. So jumps hold block numbers at first, and
+  // get real addresses once every block has been placed.
+  const addresses = new Map<number, number>();
   for (const block of fn.blocks) {
+    addresses.set(block.id, code.length);
     block.instrs.forEach(generateInstr);
     generateInstr(block.terminator);
+  }
+  for (const instr of code) {
+    if (instr.op !== 'JUMP' && instr.op !== 'JUMP_IF_FALSE') continue;
+    const address = addresses.get(instr.target);
+    if (address === undefined) throw new Error('Compiler bug: a jump to a missing block');
+    instr.target = address;
   }
   return { symbolId: fn.symbolId, name: fn.name, slotNames, code };
 }

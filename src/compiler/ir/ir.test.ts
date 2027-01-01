@@ -89,3 +89,57 @@ describe('variables', () => {
     expect(formatSource('rakho x: decimal = 1;')[0]).toEqual(['t1 = decimal(1)', 'x = t1', 'return']);
   });
 });
+
+describe('control flow', () => {
+  it('builds agar and warna as two blocks that meet again', () => {
+    expect(formatSource('rakho x = 1; agar (x < 2) { bolo(1); } warna { bolo(2); } bolo(3);')[0]).toEqual([
+      'B0:', 'x = 1', 't1 = x < 2', 'if t1 jump B1 else B2',
+      'B1:', 'print 1', 'jump B3',
+      'B2:', 'print 2', 'jump B3',
+      'B3:', 'print 3', 'return',
+    ]);
+  });
+
+  it('skips the block when there is no warna', () => {
+    expect(formatSource('agar (sahi) { bolo(1); }')[0]).toEqual([
+      'B0:', 'if sahi jump B1 else B2',
+      'B1:', 'print 1', 'jump B2',
+      'B2:', 'return',
+    ]);
+  });
+
+  it('sends choro to the update step of phirse, and bas to the end', () => {
+    const source = 'phirse (rakho i = 0; i < 3; i = i + 1) { agar (sahi) { choro; } bas; }';
+    expect(formatSource(source)[0]).toEqual([
+      'B0:', 'i = 0', 'jump B1',
+      'B1:', 't1 = i < 3', 'if t1 jump B2 else B6',
+      'B2:', 'if sahi jump B3 else B4',
+      'B3:', 'jump B5',
+      'B4:', 'jump B6',
+      'B5:', 't2 = i + 1', 'i = t2', 'jump B1',
+      'B6:', 'return',
+    ]);
+  });
+
+  it('sends choro in jabtak back to the condition', () => {
+    expect(formatSource('jabtak (sahi) { choro; }')[0]).toEqual([
+      'B0:', 'jump B1',
+      'B1:', 'if sahi jump B2 else B3',
+      'B2:', 'jump B1',
+      'B3:', 'return',
+    ]);
+  });
+
+  it('runs the right side of aur only if the left is true, and of ya only if it is false', () => {
+    expect(formatSource('bolo(sahi aur galat);')[0]).toEqual([
+      'B0:', 't1 = sahi', 'if sahi jump B1 else B2',
+      'B1:', 't1 = galat', 'jump B2',
+      'B2:', 'print t1', 'return',
+    ]);
+    expect(formatSource('bolo(sahi ya galat);')[0]).toContain('if sahi jump B2 else B1');
+  });
+
+  it('leaves out code that can never run', () => {
+    expect(formatSource('jabtak (sahi) { bas; bolo(1); }')[0]).not.toContain('print 1');
+  });
+});

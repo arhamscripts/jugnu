@@ -1,0 +1,10 @@
+rakho n = 3;
+jabtak (n > 0) {
+  bolo(n);
+  n = n - 1;
+}
+phirse (rakho i = 1; i <= 3; i = i + 1) {
+  rakho line = "";
+  phirse (rakho j = 0; j < i; j = j + 1) { line = line + "*"; }
+  bolo(line);
+}

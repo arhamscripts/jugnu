@@ -92,4 +92,10 @@ describe('runtime errors', () => {
     });
     expect(vm.step()).toMatchObject({ current: null, frames: [] });
   });
+
+  it('stops a program that runs for too many steps', () => {
+    const vm = new Vm(program({ id: 1, op: 'JUMP', target: 0 }), { steps: 100 });
+    vm.run();
+    expect(vm.error).toMatchObject({ code: 'E507', span });
+  });
 });

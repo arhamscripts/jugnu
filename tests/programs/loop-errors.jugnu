@@ -1,0 +1,4 @@
+agar (5) { }
+bas;
+jabtak (sahi) { rakho x = 1; bolo(x); bas; }
+bolo(x);

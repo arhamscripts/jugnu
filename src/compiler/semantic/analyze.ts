@@ -3,9 +3,13 @@ import { notBuiltYet } from '../shared/bug';
 import type {
   Assign,
   Binary,
+  Block,
+  Break,
   Cast,
+  Continue,
   Diagnostic,
   Expr,
+  For,
   FuncDecl,
   Logical,
   Name,
@@ -20,6 +24,7 @@ import type {
   Unary,
   VarDecl,
 } from '../shared/types';
+import { neverContinues } from './flow';
 import { formatType } from './formatType';
 import { SymbolTable } from './symbolTable';
 import {
@@ -53,6 +58,7 @@ class Analyzer {
   private readonly diagnostics: Diagnostic[] = [];
   private readonly readSymbols = new Set<SymbolId>();
   private readonly untypedSymbols = new Set<SymbolId>(); // declared with a broken value
+  private loopDepth = 0;
 
   analyzeProgram(program: Program): SemanticResult {
     this.declareBuiltins();
@@ -97,19 +103,62 @@ class Analyzer {
         return;
       case 'Block':
         this.table.openScope('block');
-        for (const inner of statement.body) this.checkItem(inner);
+        this.checkStatements(statement.body);
         this.table.closeScope();
         return;
-      case 'FuncDecl':
       case 'If':
+        this.checkCondition(statement.cond);
+        this.checkItem(statement.then);
+        if (statement.else) this.checkItem(statement.else);
+        return;
       case 'While':
+        this.checkCondition(statement.cond);
+        return this.checkLoopBody(statement.body);
       case 'For':
-      case 'Return':
+        return this.checkFor(statement);
       case 'Break':
       case 'Continue':
+        return this.checkLoopExit(statement);
+      case 'FuncDecl':
+      case 'Return':
       case 'CallStmt':
         return notBuiltYet(statement.kind);
     }
+  }
+
+  private checkStatements(statements: Stmt[]): void {
+    for (const statement of statements) this.checkItem(statement);
+    // One warning for the whole unreachable part, at the place where it starts.
+    const last = statements.findIndex(neverContinues);
+    if (last !== -1 && last + 1 < statements.length) {
+      this.report('W402', statements[last + 1].span);
+    }
+  }
+
+  private checkCondition(cond: Expr): void {
+    const type = this.checkExpression(cond);
+    if (type && !isBase(type, 'yesno')) this.report('E305', cond.span, { found: formatType(type) });
+  }
+
+  private checkLoopBody(body: Block): void {
+    this.loopDepth++;
+    this.checkItem(body);
+    this.loopDepth--;
+  }
+
+  private checkFor({ init, cond, update, body }: For): void {
+    // The header has its own scope, so the loop variable ends with the loop.
+    this.table.openScope('loop');
+    this.checkItem(init);
+    this.checkCondition(cond);
+    this.checkItem(update);
+    this.checkLoopBody(body);
+    this.table.closeScope();
+  }
+
+  private checkLoopExit({ kind, span }: Break | Continue): void {
+    if (this.loopDepth > 0) return;
+    this.report('E310', span, { keyword: kind === 'Break' ? 'bas' : 'choro' });
   }
 
   private checkVarDecl(statement: VarDecl): void {

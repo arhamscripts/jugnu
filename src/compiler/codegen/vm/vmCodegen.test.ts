@@ -79,4 +79,13 @@ describe('generateBytecode', () => {
     add.operator = '&';
     expect(() => bytecodeFor(program, ir)).toThrow('no instruction for & on number');
   });
+
+  it('turns block numbers into addresses, for jumps in both directions', () => {
+    expect(bytecodeText('jabtak (galat) { bolo(1); }')).toEqual([
+      'JUMP 1',
+      'PUSH galat', 'JUMP_IF_FALSE 7', 'JUMP 4',
+      'PUSH 1', 'PRINT 1', 'JUMP 1',
+      'RETURN',
+    ]);
+  });
 });

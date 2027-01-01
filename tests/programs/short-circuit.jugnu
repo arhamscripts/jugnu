@@ -1,0 +1,5 @@
+rakho zero = 0;
+bolo(zero != 0 aur 10 / zero > 1);
+bolo(zero == 0 ya 10 / zero > 1);
+bolo(sahi aur galat ya sahi);
+agar (zero == 0 aur 10 / zero > 1) { bolo("nahi"); }

@@ -1,0 +1,12 @@
+phirse (rakho i = 0; i < 10; i = i + 1) {
+  agar (i % 2 == 0) { chhoro; }
+  agar (i > 7) { bus; }
+  bolo(i);
+}
+rakho k = 0;
+jabtak (sahi) {
+  k = k + 1;
+  agar (k < 3) { choro; }
+  bas;
+}
+bolo(k);

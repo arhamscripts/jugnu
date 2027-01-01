@@ -7,6 +7,7 @@ import type { Diagnostic } from '../compiler/shared/types';
 import {
   addInt32, divInt32, modInt32, mulInt32, negInt32, subInt32, truncateToInt32,
 } from './int32';
+import { DEFAULT_LIMITS, type Limits } from './limits';
 import { formatValue, type Value } from './value';
 
 /** What the step view shows after an instruction has run. */
@@ -30,7 +31,14 @@ export class Vm {
   private readonly stack: Value[] = [];
   private readonly frames: Frame[] = [];
 
-  constructor(private readonly program: BytecodeProgram) {
+  private readonly limits: Limits;
+  private steps = 0;
+
+  constructor(
+    private readonly program: BytecodeProgram,
+    limits: Partial<Limits> = {},
+  ) {
+    this.limits = { ...DEFAULT_LIMITS, ...limits };
     const main = program.functions[0];
     this.frames.push({ fn: main, position: 0, slots: main.slotNames.map(() => null) });
   }
@@ -58,6 +66,7 @@ export class Vm {
     const frame = this.frames.at(-1);
     if (!frame) return;
     const instr = frame.fn.code[frame.position++];
+    if (++this.steps > this.limits.steps) return this.fail(instr, 'E507');
 
     switch (instr.op) {
       case 'PUSH':
@@ -163,6 +172,12 @@ export class Vm {
         this.output += `${values.map(formatValue).join(' ')}\n`;
         return;
       }
+      case 'JUMP':
+        frame.position = instr.target;
+        return;
+      case 'JUMP_IF_FALSE':
+        if (!this.popYesno()) frame.position = instr.target;
+        return;
       case 'RETURN':
         this.frames.pop();
         return;

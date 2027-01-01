@@ -183,3 +183,39 @@ describe('unused variables', () => {
     expect(errorsIn('rakho count = 1; bolo(cuont);')).toEqual(['E301 cuont']);
   });
 });
+
+describe('conditions and loops', () => {
+  it.each([
+    ['agar (1) { }', ['E305 1']],
+    ['jabtak ("a") { }', ['E305 "a"']],
+    ['phirse (rakho i = 0; i; i = i + 1) { }', ['E305 i']],
+    ['bas;', ['E310 bas;']],
+    ['agar (sahi) { choro; }', ['E310 choro;']],
+    ['jabtak (sahi) { agar (sahi) { bas; } choro; }', []],
+    ['phirse (rakho i = 0; i < 3; i = i + 1) { } bolo(i);', ['E301 i']],
+    ['phirse (rakho i = 0; i < 3; i = i + 1) { rakho i = "a"; bolo(i); }', []],
+  ])('%s', (source, expected) => {
+    expect(errorsIn(source)).toEqual(expected);
+  });
+
+  it('gives the header of a phirse loop its own scope', () => {
+    const { scopes } = analyze(parseSource('phirse (rakho i = 0; i < 3; i = i + 1) { }'));
+    expect(scopes.map(({ kind, parentId }) => [kind, parentId])).toEqual([
+      ['global', null],
+      ['loop', 0],
+      ['block', 1],
+    ]);
+  });
+});
+
+describe('unreachable code', () => {
+  it.each([
+    ['jabtak (sahi) { bas; bolo(1); bolo(2); }', ['W402 bolo(1);']],
+    ['jabtak (sahi) { { choro; } bolo(1); }', ['W402 bolo(1);']],
+    ['jabtak (sahi) { agar (sahi) { bas; } warna { choro; } bolo(1); }', ['W402 bolo(1);']],
+    ['jabtak (sahi) { agar (sahi) { bas; } bolo(1); }', []],
+    ['jabtak (sahi) { bas; }', []],
+  ])('%s', (source, expected) => {
+    expect(errorsIn(source)).toEqual(expected);
+  });
+});

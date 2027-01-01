@@ -21,20 +21,26 @@ export function formatInstr(instr: Instr | Terminator): string {
       return `print ${formatList(instr.args)}`;
     case 'return':
       return instr.value ? `return ${formatOperand(instr.value)}` : 'return';
+    case 'jump':
+      return `jump B${instr.target}`;
+    case 'branch':
+      return `if ${formatOperand(instr.cond)} jump B${instr.ifTrue} else B${instr.ifFalse}`;
     case 'call':
     case 'newArray':
     case 'fillArray':
     case 'load':
     case 'store':
     case 'length':
-    case 'jump':
-    case 'branch':
       return notBuiltYet(instr.op);
   }
 }
 
+/** The lines of a function. Labels are added only when there is more than one block. */
 export function formatFunction(fn: IRFunction): string[] {
-  return fn.blocks.flatMap((block) => [...block.instrs, block.terminator].map(formatInstr));
+  return fn.blocks.flatMap(({ id, instrs, terminator }) => [
+    ...(fn.blocks.length > 1 ? [`B${id}:`] : []),
+    ...[...instrs, terminator].map(formatInstr),
+  ]);
 }
 
 function formatOperand(operand: Operand): string {

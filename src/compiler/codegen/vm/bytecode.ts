@@ -17,6 +17,7 @@ export type BytecodeInstr = { id: number } & (
   | { op: 'LOAD'; slot: number }
   | { op: 'STORE'; slot: number }
   | { op: 'PRINT'; count: number }
+  | { op: 'JUMP' | 'JUMP_IF_FALSE'; target: number } // an index in the function's code
 );
 
 export interface BytecodeFunction {
@@ -38,5 +39,6 @@ export function formatBytecode(instr: BytecodeInstr): string {
   }
   if ('slot' in instr) return `${instr.op} ${instr.slot}`;
   if ('count' in instr) return `${instr.op} ${instr.count}`;
+  if ('target' in instr) return `${instr.op} ${instr.target}`;
   return instr.op;
 }
