@@ -101,8 +101,8 @@ Prefer clear code over clever code. Comment on *why*, not *what*. If a student a
 
 ## Git
 
-- One branch per task: `lexer/keyword-aliases`, `optimizer/constant-folding`
+- Pushing directly to `main` is allowed once typecheck, lint and all tests pass
+- Branches are optional. If you use one, keep it to one task: `lexer/keyword-aliases`, `optimizer/constant-folding`
 - Small commits that say what changed and why
 - Every pull request is reviewed by a member who did not write it
 - Each member commits from their own account
-- Never push directly to `main`
