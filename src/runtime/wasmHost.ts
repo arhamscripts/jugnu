@@ -66,15 +66,16 @@ export class WasmHost {
 
   /**
    * Call this with whatever the program threw. It throws again if that was a bug in Jugnu.
-   * `lastCall` is the node of the last function call, or 0.
+   * `lastCall` is the node of the last function call, or 0. `depth` counts the calls still open.
    */
-  handle(error: unknown, lastCall: NodeId): void {
+  handle(error: unknown, lastCall: NodeId, depth: number): void {
     if (error instanceof Trap) return;
     // Browsers report a full call stack in two ways. Ours ran out before 1,000 nested calls.
     const isFullStack =
       error instanceof RangeError || (error instanceof Error && error.name === 'InternalError');
     if (!isFullStack || lastCall === 0) throw error;
-    this.record('E505', lastCall, this.details(505, 0, 0));
+    // `depth` instead of `limit` gives this case its own sentence in the catalog (SPEC 7.7).
+    this.record('E505', lastCall, { depth: String(depth) });
   }
 
   private details(code: number, a: number, b: number): Record<string, string> {

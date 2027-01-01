@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Diagnostic } from '../shared/types';
-import { catalog, formatDiagnostic, removalReasons } from './catalog';
+import { browserStackFull, catalog, formatDiagnostic, removalReasons } from './catalog';
 
 function diagnostic(code: string, args: Record<string, string>): Diagnostic {
   return {
@@ -45,7 +45,8 @@ describe('formatDiagnostic', () => {
 
 it('every message uses the same arguments in both languages', () => {
   const placeholders = (text: string) => Array.from(text.matchAll(/\{\w+\}/g), String).sort();
-  for (const message of [...Object.values(catalog), ...Object.values(removalReasons)]) {
+  const messages = [...Object.values(catalog), browserStackFull, ...Object.values(removalReasons)];
+  for (const message of messages) {
     expect(placeholders(message.ur)).toEqual(placeholders(message.en));
   }
 });
@@ -71,4 +72,13 @@ it('says which print limit was reached', () => {
   const error = diagnostic('E508', { limit: '10000', unit: '<lines>' });
   expect(formatDiagnostic(error, 'en')).toContain('more than `10000` lines');
   expect(formatDiagnostic(error, 'ur')).toContain('`10000` lines se zyada');
+});
+
+it('E505 has another sentence if the stack of the browser was full before our limit', () => {
+  const early = diagnostic('E505', { depth: '512' });
+  expect(formatDiagnostic(early, 'en')).toMatch(/browser.* `512` nested calls.* VM/);
+  expect(formatDiagnostic(early, 'ur')).toMatch(/Browser.* `512` calls.* VM par/);
+  const usual = diagnostic('E505', { limit: '1000' });
+  expect(formatDiagnostic(usual, 'en')).toContain('more than `1000` deep');
+  expect(formatDiagnostic(usual, 'ur')).toContain('`1000` se zyada');
 });

@@ -161,6 +161,15 @@ export const catalog: Readonly<Record<string, Message>> = {
   },
 };
 
+/**
+ * For E505 with the argument `depth` instead of `limit`. The browser's own call stack was full
+ * before the program passed our limit, so the usual sentence would be wrong (SPEC 7.7).
+ */
+export const browserStackFull: Message = {
+  ur: 'Browser ka call stack {depth} calls andar ja kar bhar gaya. Ye program VM par chalayein, wahan zyada jagah hai.',
+  en: "The browser's call stack was full at {depth} nested calls. Run this program on the VM, which has more room.",
+};
+
 /** Why the optimizer removed an instruction, by the `reason` of a Removal. */
 export const removalReasons: Readonly<Record<string, Message>> = {
   'value-used-later': {
@@ -220,7 +229,8 @@ export function formatDiagnostic(diagnostic: Diagnostic, language: Language): st
   const { code, args, span, suggestion } = diagnostic;
   if (!Object.hasOwn(catalog, code)) throw new Error(`${code} is not in the catalog`);
 
-  const text = fill(catalog[code][language], args, language, code);
+  const message = code === 'E505' && Object.hasOwn(args, 'depth') ? browserStackFull : catalog[code];
+  const text = fill(message[language], args, language, code);
   const hint =
     suggestion === undefined
       ? ''
