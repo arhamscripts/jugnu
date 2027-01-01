@@ -1,24 +1,86 @@
 import { describe, expect, it } from 'vitest';
 import { lex } from '../lexer/lexer';
-import type { Expr } from '../shared/types';
-import { childNodes } from './childNodes';
+import type { AstNode, TypeNode } from '../shared/types';
+import { allNodes, childNodes } from './childNodes';
 import { parse } from './parser';
 
 const parseSource = (source: string) => parse(lex(source).tokens);
 
-/** Writes an expression with full parentheses, so tests can see its shape. */
-function shape(expr: Expr): string {
-  if (expr.kind === 'IntLit') return String(expr.value);
-  if (expr.kind === 'Binary') return `(${shape(expr.left)} ${expr.operator} ${shape(expr.right)})`;
-  throw new Error(`Unexpected ${expr.kind}`);
+const typeText = ({ base, isArray }: TypeNode) => base + (isArray ? '[]' : '');
+
+/** Writes a tree with full parentheses, so tests can see its shape. */
+function shape(node: AstNode): string {
+  const list = (nodes: AstNode[]) => nodes.map(shape).join(', ');
+  switch (node.kind) {
+    case 'Program':
+      return node.items.map(shape).join(' ');
+    case 'FuncDecl': {
+      const returnType = node.returnType ? `: ${typeText(node.returnType)}` : '';
+      return `scene ${node.name}(${list(node.params)})${returnType} ${shape(node.body)}`;
+    }
+    case 'Param':
+      return `${node.name}: ${typeText(node.type)}`;
+    case 'TypeNode':
+      return typeText(node);
+    case 'VarDecl': {
+      const type = node.declaredType ? `: ${typeText(node.declaredType)}` : '';
+      return `rakho ${node.name}${type} = ${shape(node.init)};`;
+    }
+    case 'Assign':
+      return `${shape(node.target)} = ${shape(node.value)};`;
+    case 'If': {
+      const otherwise = node.else ? ` warna ${shape(node.else)}` : '';
+      return `agar ${shape(node.cond)} ${shape(node.then)}${otherwise}`;
+    }
+    case 'While':
+      return `jabtak ${shape(node.cond)} ${shape(node.body)}`;
+    case 'For':
+      return `phirse [${shape(node.init)} ${shape(node.cond)}; ${shape(node.update)}] ${shape(node.body)}`;
+    case 'Return':
+      return node.value ? `yelo ${shape(node.value)};` : 'yelo;';
+    case 'Break':
+      return 'bas;';
+    case 'Continue':
+      return 'choro;';
+    case 'Print':
+      return `bolo ${list(node.args)};`;
+    case 'Block':
+      return `{${node.body.map(shape).join(' ')}}`;
+    case 'CallStmt':
+      return `${shape(node.call)};`;
+    case 'IntLit':
+    case 'DecimalLit':
+      return String(node.value);
+    case 'StringLit':
+      return JSON.stringify(node.value);
+    case 'BoolLit':
+      return node.value ? 'sahi' : 'galat';
+    case 'Name':
+      return node.name;
+    case 'Call':
+      return `${node.callee}(${list(node.args)})`;
+    case 'Cast':
+      return `${node.to}(${shape(node.value)})`;
+    case 'ArrayLit':
+      return `[${list(node.elements)}]`;
+    case 'Index':
+      return `${shape(node.array)}[${shape(node.index)}]`;
+    case 'Unary':
+      return `(${node.operator} ${shape(node.operand)})`;
+    case 'Binary':
+    case 'Logical':
+      return `(${shape(node.left)} ${node.operator} ${shape(node.right)})`;
+  }
 }
 
-function printedShapes(source: string): string[] {
-  return parseSource(source).program.items.map((item) => {
-    if (item.kind !== 'Print') throw new Error(`Unexpected ${item.kind}`);
-    return item.args.map(shape).join(', ');
-  });
+function shapeOf(source: string): string {
+  const { program, diagnostics } = parseSource(source);
+  expect(diagnostics).toEqual([]);
+  return shape(program);
 }
+
+const errorsIn = (source: string) =>
+  parseSource(source).diagnostics.map(({ code, span }) => `${code} ${span.line}`);
 
 describe('syntax tree', () => {
   it('builds the tree for bolo(2 + 3);', () => {
@@ -42,12 +104,8 @@ describe('syntax tree', () => {
     });
   });
 
-  it('makes + left-associative', () => {
-    expect(printedShapes('bolo(1 + 2 + 3);')).toEqual(['((1 + 2) + 3)']);
-  });
-
   it('accepts the other spelling and several statements', () => {
-    expect(printedShapes('bol(1);\nbolo(2);')).toEqual(['1', '2']);
+    expect(shapeOf('bol(1);\nbolo(2);')).toBe('bolo 1; bolo 2;');
   });
 
   it('accepts an empty program', () => {
@@ -55,13 +113,64 @@ describe('syntax tree', () => {
   });
 });
 
+describe('expressions', () => {
+  it.each([
+    ['1 + 2 + 3', '((1 + 2) + 3)'],
+    ['10 - 4 - 3', '((10 - 4) - 3)'],
+    ['1 + 2 * 3', '(1 + (2 * 3))'],
+    ['8 / 4 % 3 * 2', '(((8 / 4) % 3) * 2)'],
+    ['(1 + 2) * 3', '((1 + 2) * 3)'],
+    ['- - 5 * 2', '((- (- 5)) * 2)'],
+    ['a + 1 < b * 2', '((a + 1) < (b * 2))'],
+    ['nahi x == y', '(nahi (x == y))'],
+    ['nahi nahi a aur b', '((nahi (nahi a)) aur b)'],
+    ['a ya b aur c ya d', '((a ya (b aur c)) ya d)'],
+    ['-list[0]', '(- list[0])'],
+    ['list[i + 1]', 'list[(i + 1)]'],
+    ['f()[0]', 'f()[0]'],
+    ['f(1, g(x), "a")', 'f(1, g(x), "a")'],
+    ['number(2.5) + 1', '(number(2.5) + 1)'],
+    ['[1, 2 + 3]', '[1, (2 + 3)]'],
+    ['sahi == galat', '(sahi == galat)'],
+  ])('%s', (source, expected) => {
+    expect(shapeOf(`bolo(${source});`)).toBe(`bolo ${expected};`);
+  });
+
+  it('allows a comparison inside parentheses to be compared again', () => {
+    expect(shapeOf('bolo((a < b) == c);')).toBe('bolo ((a < b) == c);');
+  });
+});
+
+describe('statements', () => {
+  it.each([
+    ['rakho x = 5;', 'rakho x = 5;'],
+    ['rakho x: decimal[] = y;', 'rakho x: decimal[] = y;'],
+    ['x = 1;', 'x = 1;'],
+    ['x[0] = 1;', 'x[0] = 1;'],
+    ['f(1);', 'f(1);'],
+    ['{ x = 1; { } }', '{x = 1; {}}'],
+    ['agar (a) { } warna agar (b) { } warna { bas; }', 'agar a {} warna agar b {} warna {bas;}'],
+    ['jabtak (a) { choro; }', 'jabtak a {choro;}'],
+    [
+      'phirse (rakho i = 0; i < 3; i = i + 1) { }',
+      'phirse [rakho i = 0; (i < 3); i = (i + 1);] {}',
+    ],
+    ['phirse (i = 0; i < 3; a[0] = 1) { }', 'phirse [i = 0; (i < 3); a[0] = 1;] {}'],
+    ['scene f() { yelo; }', 'scene f() {yelo;}'],
+    [
+      'scene f(a: number, b: text[]): yesno { yelo a; }',
+      'scene f(a: number, b: text[]): yesno {yelo a;}',
+    ],
+  ])('%s', (source, expected) => {
+    expect(shapeOf(source)).toBe(expected);
+  });
+});
+
 describe('click-to-trace data', () => {
   it('gives each node a unique id and the source and tokens it came from', () => {
     const source = 'bolo(2 + 3);';
     const { program } = parseSource(source);
-    const print = childNodes(program)[0];
-    const sum = childNodes(print)[0];
-    const nodes = [program, print, sum, ...childNodes(sum)];
+    const nodes = allNodes(program);
 
     expect(new Set(nodes.map((node) => node.id)).size).toBe(5);
     expect(nodes.map((node) => source.slice(node.span.start, node.span.end))).toEqual([
@@ -71,7 +180,28 @@ describe('click-to-trace data', () => {
       '2',
       '3',
     ]);
-    expect(sum).toMatchObject({ firstToken: 2, lastToken: 4 });
+    expect(nodes[2]).toMatchObject({ firstToken: 2, lastToken: 4 });
+  });
+
+  it('includes parentheses in the node around them, as SPEC section 7.2 shows', () => {
+    const source = 'bolo((a + b) * c);';
+    const [product, sum] = allNodes(parseSource(source).program).filter(
+      (node) => node.kind === 'Binary',
+    );
+    expect(source.slice(product.span.start, product.span.end)).toBe('(a + b) * c');
+    expect(source.slice(sum.span.start, sum.span.end)).toBe('a + b');
+  });
+
+  it('covers each statement from its first token to its last', () => {
+    const source = 'rakho x = 1;x = 2;f();agar (a) { } warna { }scene g() { yelo; }';
+    const { program } = parseSource(source);
+    expect(program.items.map((item) => source.slice(item.span.start, item.span.end))).toEqual([
+      'rakho x = 1;',
+      'x = 2;',
+      'f();',
+      'agar (a) { } warna { }',
+      'scene g() { yelo; }',
+    ]);
   });
 });
 
@@ -81,27 +211,106 @@ describe('syntax errors', () => {
     ['a missing value', 'bolo(2 + );', '<expression>', ')', 9],
     ['a missing bracket', 'bolo 2;', '(', '2', 5],
     ['a statement that does not start with a keyword', '2;', '<statement>', '2', 0],
+    ['a missing name', 'rakho = 5;', '<name>', '=', 6],
+    ['a missing type', 'rakho x: = 5;', '<type>', '=', 9],
+    ['a keyword used as a name', 'rakho number = 5;', '<name>', 'number', 6],
+    ['an empty array', 'bolo([]);', '<expression>', ']', 6],
+    ['an unclosed block', 'agar (a) { bas;', '}', '<eof>', 15],
+    ['a stray closing brace', '}', '<statement>', '}', 0],
   ])('reports E201 for %s', (_case, source, expected, found, start) => {
     expect(parseSource(source).diagnostics).toMatchObject([
       { code: 'E201', phase: 'parser', args: { expected, found }, span: { start } },
     ]);
   });
 
-  it('recovers after an error, so one compile reports several', () => {
+  it.each(['f() = 1;', 'f()[0] = 1;', 'x[0][1] = 1;'])('reports E202 for %s', (source) => {
+    expect(parseSource(source)).toMatchObject({
+      diagnostics: [{ code: 'E202', span: { start: 0 } }],
+      program: { items: [] },
+    });
+  });
+
+  it.each(['x;', 'x + 1;', 'x[0];'])('reports E203 for %s', (source) => {
+    expect(errorsIn(`${source}\nbolo(1);`)).toEqual(['E203 1']);
+  });
+
+  it('reports E204 at the second comparison', () => {
+    expect(parseSource('bolo(a < b < c);').diagnostics).toMatchObject([
+      { code: 'E204', span: { start: 11 } },
+    ]);
+  });
+
+  it('reports E205 for a function inside a block, and still checks the function', () => {
+    expect(errorsIn('{ scene f() {\nbolo(;\n}\n}\nbolo(1);')).toEqual(['E205 1', 'E201 2']);
+  });
+});
+
+describe('suggestions', () => {
+  it.each([
+    ['rakhoo x = 5;', 'E203', 'rakho'],
+    ['while (x) { }', 'E201', 'jabtak'],
+    ['if (x) { }', 'E201', 'agar'],
+  ])('%s', (source, code, suggestion) => {
+    expect(parseSource(source).diagnostics).toMatchObject([{ code, suggestion }]);
+  });
+});
+
+describe('recovery', () => {
+  it('reports several errors in one compile', () => {
     const { program, diagnostics } = parseSource('bolo(;\nbolo(1);\nbolo(2 3);\nbolo(4);');
     expect(diagnostics.map((error) => error.span.line)).toEqual([1, 3]);
     expect(program.items).toHaveLength(2);
   });
 
-  it('recovers at the next statement keyword when the semicolon is missing', () => {
+  it('continues at the next statement keyword when the semicolon is missing', () => {
     const { program, diagnostics } = parseSource('bolo(1)\nbolo(2);');
     expect(diagnostics).toMatchObject([{ args: { expected: ';', found: 'bolo' } }]);
     expect(program.items).toHaveLength(1);
   });
 
-  it('skips error tokens without renumbering the others', () => {
+  it('keeps the good statements of a block', () => {
+    const { program, diagnostics } = parseSource('{ bolo(1); bolo(; bolo(2); }');
+    expect(diagnostics).toHaveLength(1);
+    expect(shape(program)).toBe('{bolo 1; bolo 2;}');
+  });
+
+  it.each([
+    ['agar', 'agar (a b) {\nbolo(;\n} warna {\nbolo(;\n}\nbolo(1);', ['E201 1', 'E201 2', 'E201 4']],
+    ['jabtak', 'jabtak a) {\nbolo(;\n}\nbolo(1);', ['E201 1', 'E201 2']],
+    ['phirse', 'phirse (rakho i 0; i < 3; i = i + 1) {\nbolo(;\n}\nbolo(1);', ['E201 1', 'E201 2']],
+    ['scene', 'scene f(a) {\nbolo(;\n}\nbolo(1);', ['E201 1', 'E201 2']],
+    ['an unknown keyword', 'if (a) {\nbolo(;\n}\nbolo(1);', ['E201 1', 'E201 2']],
+  ])('checks the block after a broken %s header once', (_case, source, expected) => {
+    expect(errorsIn(source)).toEqual(expected);
+  });
+
+  it('always finishes, whatever the tokens are', () => {
+    const pieces = ['{', '}', '(', ')', ';', 'agar', 'warna', 'scene', 'phirse', 'x', '=', '5', ','];
+    for (const a of pieces) {
+      for (const b of pieces) {
+        for (const c of pieces) parseSource(`${a} ${b} ${c}`);
+      }
+    }
+  });
+});
+
+describe('error tokens', () => {
+  it('skips them without renumbering the others', () => {
     const { program, diagnostics } = parseSource('bolo(@ 7);');
     expect(diagnostics).toEqual([]);
     expect(childNodes(childNodes(program)[0])[0]).toMatchObject({ value: 7, firstToken: 3 });
+  });
+
+  it.each(['bolo(99999999999);', 'bolo(2 @ 3);', '12abc;', 'bolo("abc);', 'agar (x @ 3) { bas; }'])(
+    'adds no syntax error for the statement %s',
+    (source) => {
+      expect(lex(source).diagnostics).toHaveLength(1);
+      expect(parseSource(`${source}\nbolo(1);`).diagnostics).toEqual([]);
+    },
+  );
+
+  it('still reports a syntax error in another statement, or before the bad token', () => {
+    expect(errorsIn('bolo(@ 1);\nbolo(;')).toEqual(['E201 2']);
+    expect(errorsIn('bolo(1 2 @);')).toEqual(['E201 1']);
   });
 });
