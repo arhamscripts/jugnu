@@ -26,6 +26,8 @@ const STATEMENT_KEYWORDS = new Set([
 ]);
 const COMPARE_OPERATORS: readonly Binary['operator'][] = ['==', '!=', '<', '<=', '>', '>='];
 
+const MAX_LEVELS = 200; // SPEC section 4
+
 /** Builds the syntax tree. `allTokens` must be the lexer's full list, ending with `eof`. */
 export function parse(allTokens: readonly Token[]): ParseResult {
   return new Parser(allTokens).parseProgram();
@@ -35,6 +37,10 @@ export function parse(allTokens: readonly Token[]): ParseResult {
  * Recursive descent: one method per grammar rule in SPEC section 4.
  * A method that fails reports its error and returns null, and its callers pass the null up to
  * the list of statements, which recovers.
+ *
+ * The tree has a height limit, because this parser and all later phases use recursion, and a very
+ * high tree would overflow the JavaScript stack. A tree grows downwards when `nested` goes into a
+ * child, and upwards when `wrapLeft` puts a new node on top of a finished one.
  */
 class Parser {
   private readonly tokens: readonly Token[]; // without error tokens
@@ -44,6 +50,9 @@ class Parser {
   private nextNodeId = 1;
   private statementStart = 0; // id of the first token, good or bad, of the current statement
   private needsRecovery = false;
+  private level = 1; // of the node being parsed; Program is level 1
+  private deepest = 1; // the deepest level in the expression being parsed
+  private isStopped = false; // after E206, when the rest of the source is not parsed
 
   constructor(allTokens: readonly Token[]) {
     this.tokens = allTokens.filter((token) => token.kind !== 'error');
@@ -75,7 +84,9 @@ class Parser {
 
     const startsFunction = this.at('scene');
     if (startsFunction && !isTopLevel) this.report('E205', this.current().span);
-    const item = startsFunction ? this.parseFunction() : this.parseStatement();
+    const item = startsFunction
+      ? this.nested(() => this.parseFunction())
+      : this.parseStatement();
     if (this.needsRecovery) this.recover();
 
     this.statementStart = outerStart;
@@ -84,6 +95,11 @@ class Parser {
   }
 
   private parseStatement(): Stmt | null {
+    // A block goes down a level by itself, because it can also be the body of something.
+    return this.at('{') ? this.parseBlock() : this.nested(() => this.parseSimpleStatement());
+  }
+
+  private parseSimpleStatement(): Stmt | null {
     const token = this.current();
     if (token.kind === 'identifier') return this.parseAssignOrCall();
     switch (token.canonical ?? token.lexeme) {
@@ -105,8 +121,6 @@ class Parser {
         return this.ended({ ...this.node(token, token), kind: 'Continue' });
       case 'bolo':
         return this.parsePrint();
-      case '{':
-        return this.parseBlock();
       case '}':
         // Only reached outside every block. Step over it, or the parser would never move on.
         this.fail('<statement>');
@@ -140,7 +154,7 @@ class Parser {
   private parseFunctionHeader() {
     const name = this.expectName();
     if (!name || !this.expect('(')) return null;
-    const params = this.at(')') ? [] : this.parseList(() => this.parseParam());
+    const params = this.at(')') ? [] : this.parseList(() => this.nested(() => this.parseParam()));
     if (!params || !this.expect(')')) return null;
     const returnType = this.parseTypeAnnotation();
     return returnType === undefined ? null : { name, params, returnType };
@@ -165,6 +179,10 @@ class Parser {
 
   // type = baseType [ "[" "]" ]
   private parseType(): TypeNode | null {
+    return this.nested(() => this.parseTypeTokens());
+  }
+
+  private parseTypeTokens(): TypeNode | null {
     const first = this.current();
     const base = baseTypeOf(first);
     if (!base) return this.fail('<type>');
@@ -179,6 +197,10 @@ class Parser {
 
   // block = "{" { statement } "}"
   private parseBlock(): Block | null {
+    return this.nested(() => this.parseBlockContents());
+  }
+
+  private parseBlockContents(): Block | null {
     const first = this.expect('{');
     if (!first) return null;
     const body: Stmt[] = [];
@@ -218,7 +240,7 @@ class Parser {
     let otherwise: Block | If | null = null;
     if (this.at('warna')) {
       this.advance();
-      otherwise = this.at('agar') ? this.parseIf() : this.parseBlock();
+      otherwise = this.at('agar') ? this.nested(() => this.parseIf()) : this.parseBlock();
       if (!otherwise) return null;
     }
     if (!cond || !then) return null;
@@ -245,11 +267,13 @@ class Parser {
 
   private parseForHeader() {
     if (!this.expect('(')) return null;
-    const init = this.at('rakho') ? this.parseVarDecl() : this.parseAssignment();
+    const init = this.nested<VarDecl | Assign>(() =>
+      this.at('rakho') ? this.parseVarDecl() : this.parseAssignment(),
+    );
     if (!init || !this.expect(';')) return null;
     const cond = this.parseExpression();
     if (!cond || !this.expect(';')) return null;
-    const update = this.parseAssignment();
+    const update = this.nested(() => this.parseAssignment());
     if (!update || !this.expect(')')) return null;
     return { init, cond, update };
   }
@@ -340,24 +364,29 @@ class Parser {
   }
 
   private parseLogical(operator: Logical['operator'], next: () => Expr | null): Expr | null {
-    const first = this.current();
-    let left = next();
-    while (left && this.at(operator)) {
-      this.advance();
-      const right = next();
-      if (!right) return null;
-      left = { ...this.node(first, this.previous()), kind: 'Logical', operator, left, right };
-    }
-    return left;
+    return this.withOwnDepth(() => {
+      const first = this.current();
+      let left = next();
+      while (left && this.at(operator)) {
+        if (!this.wrapLeft()) return null;
+        this.advance();
+        const right = this.nested(next);
+        if (!right) return null;
+        left = { ...this.node(first, this.previous()), kind: 'Logical', operator, left, right };
+      }
+      return left;
+    });
   }
 
   // notExpr = "nahi" notExpr | comparison
   private parseNot(): Expr | null {
-    if (!this.at('nahi')) return this.parseComparison();
-    const first = this.advance();
-    const operand = this.parseNot();
-    if (!operand) return null;
-    return { ...this.node(first, this.previous()), kind: 'Unary', operator: 'nahi', operand };
+    if (!this.at('nahi')) return this.withOwnDepth(() => this.parseComparison());
+    return this.nested(() => {
+      const first = this.advance();
+      const operand = this.parseNot();
+      if (!operand) return null;
+      return { ...this.node(first, this.previous()), kind: 'Unary', operator: 'nahi', operand };
+    });
   }
 
   // comparison = additive [ compareOp additive ]
@@ -366,8 +395,9 @@ class Parser {
     const left = this.parseAdditive();
     const operator = COMPARE_OPERATORS.find((candidate) => this.at(candidate));
     if (!left || !operator) return left;
+    if (!this.wrapLeft()) return null;
     this.advance();
-    const right = this.parseAdditive();
+    const right = this.nested(() => this.parseAdditive());
     if (!right) return null;
     if (COMPARE_OPERATORS.some((candidate) => this.at(candidate))) {
       this.report('E204', this.current().span);
@@ -391,40 +421,48 @@ class Parser {
     operators: readonly Binary['operator'][],
     next: () => Expr | null,
   ): Expr | null {
-    const first = this.current();
-    let left = next();
-    // Wrapping the tree built so far as the new left side makes the operators left-associative.
-    while (left) {
-      const operator = operators.find((candidate) => this.at(candidate));
-      if (!operator) break;
-      this.advance();
-      const right = next();
-      if (!right) return null;
-      left = { ...this.node(first, this.previous()), kind: 'Binary', operator, left, right };
-    }
-    return left;
+    return this.withOwnDepth(() => {
+      const first = this.current();
+      let left = next();
+      // Wrapping the tree built so far as the new left side makes the operators left-associative.
+      while (left) {
+        const operator = operators.find((candidate) => this.at(candidate));
+        if (!operator) break;
+        if (!this.wrapLeft()) return null;
+        this.advance();
+        const right = this.nested(next);
+        if (!right) return null;
+        left = { ...this.node(first, this.previous()), kind: 'Binary', operator, left, right };
+      }
+      return left;
+    });
   }
 
   // unary = "-" unary | postfix
   private parseUnary(): Expr | null {
     if (!this.at('-')) return this.parsePostfix();
-    const first = this.advance();
-    const operand = this.parseUnary();
-    if (!operand) return null;
-    return { ...this.node(first, this.previous()), kind: 'Unary', operator: '-', operand };
+    return this.nested(() => {
+      const first = this.advance();
+      const operand = this.parseUnary();
+      if (!operand) return null;
+      return { ...this.node(first, this.previous()), kind: 'Unary', operator: '-', operand };
+    });
   }
 
   // postfix = primary { "[" expression "]" }
   private parsePostfix(): Expr | null {
-    const first = this.current();
-    let array = this.parsePrimary();
-    while (array && this.at('[')) {
-      this.advance();
-      const index = this.parseExpression();
-      if (!index || !this.expect(']')) return null;
-      array = { ...this.node(first, this.previous()), kind: 'Index', array, index };
-    }
-    return array;
+    return this.withOwnDepth(() => {
+      const first = this.current();
+      let array = this.nested(() => this.parsePrimary());
+      while (array && this.at('[')) {
+        if (!this.wrapLeft()) return null;
+        this.advance();
+        const index = this.nested(() => this.parseExpression());
+        if (!index || !this.expect(']')) return null;
+        array = { ...this.node(first, this.previous()), kind: 'Index', array, index };
+      }
+      return array;
+    });
   }
 
   private parsePrimary(): Expr | null {
@@ -516,6 +554,47 @@ class Parser {
     return items;
   }
 
+  // ---- Nesting limit ----
+
+  /** Parses a node, or a pair of parentheses, one level below the current one. */
+  private nested<Node>(parse: () => Node | null): Node | null {
+    if (!this.reach(this.level + 1)) return null;
+    this.level++;
+    const node = parse();
+    this.level--;
+    return node;
+  }
+
+  /**
+   * Makes room for an operator on top of its finished left side, which moves down one level.
+   * Loops need this, because `1 + 1 + 1` builds a high tree without any recursion.
+   */
+  private wrapLeft(): boolean {
+    return this.reach(this.deepest + 1);
+  }
+
+  /** Tracks the deepest level of one expression apart from the expressions before it. */
+  private withOwnDepth(parse: () => Expr | null): Expr | null {
+    const outer = this.deepest;
+    this.deepest = this.level;
+    const expr = parse();
+    this.deepest = Math.max(outer, this.deepest);
+    return expr;
+  }
+
+  /** Records a level. If it passes the limit, reports that and jumps to the end of the source. */
+  private reach(level: number): boolean {
+    if (level > MAX_LEVELS) {
+      this.report('E206', this.current().span, { limit: String(MAX_LEVELS) });
+      this.isStopped = true;
+      this.needsRecovery = true;
+      this.position = this.tokens.length - 1;
+      return false;
+    }
+    this.deepest = Math.max(this.deepest, level);
+    return true;
+  }
+
   // ---- Reading tokens ----
 
   private current(): Token {
@@ -571,6 +650,7 @@ class Parser {
     args: Record<string, string> = {},
     suggestion?: string,
   ): void {
+    if (this.isStopped) return; // missing tokens after E206 are not the user's mistake
     this.diagnostics.push({
       code,
       severity: 'error',

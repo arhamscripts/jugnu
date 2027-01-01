@@ -151,6 +151,7 @@ arrayLit     = "[" expression { "," expression } "]" ;
 - `nahi` binds looser than comparison, so `nahi x == y` means `nahi (x == y)`.
 - **Error recovery:** after a syntax error, skip to the next `;`, `}` or statement keyword and continue, so one compile can report several errors. After an error in the header of `agar`, `jabtak`, `phirse` or `scene`, skip to its block and continue there.
 - **One mistake, one error:** do not report a syntax error if an error token comes before it in the same statement.
+- **Nesting limit:** the syntax tree may be at most 200 levels high. `Program` is level 1, and each pair of parentheses also counts as one level. Check in two places: when recursion goes deeper, and when a loop builds a long chain such as `1 + 1 + 1 + ...`. Report E206 once, at the token that passed the limit, then stop parsing.
 
 ---
 
@@ -248,6 +249,7 @@ Each message exists in Roman Urdu and English in one catalog file. Compiler code
 | E203 | Parser | expression cannot be a statement |
 | E204 | Parser | chained comparison |
 | E205 | Parser | function declared inside a block |
+| E206 | Parser | code nested too deeply (limit 200 levels) |
 | E301 | Semantic | name not declared |
 | E302 | Semantic | name already declared |
 | E303 | Semantic | type mismatch in assignment, argument or return |
@@ -272,7 +274,8 @@ Each message exists in Roman Urdu and English in one catalog file. Compiler code
 | E505 | Runtime | calls nested too deeply (limit 1,000) |
 | E506 | Runtime | array memory used up |
 | E507 | Runtime | time or step limit reached |
-| E508 | Runtime | more than 10,000 lines printed |
+| E508 | Runtime | more than 10,000 lines or 1,000,000 characters printed |
+| E509 | Runtime | text too big |
 
 **Where an error points:** E201 at the unexpected token, E302 at the second declaration's name, E308 at the function's name, and everything else at the token or node that caused it.
 
@@ -297,6 +300,8 @@ source → Lexer → Parser → Semantic → IR → Optimizer → Codegen → ru
 - Semantic analysis runs only if there are no lexical or syntax errors.
 - Later phases run only if there are no errors at all.
 - Each phase is a pure function. Compiler code never touches the UI or the DOM.
+- If any phase throws, that is a bug in Jugnu and not the user's mistake. The UI always says so. Run must never do nothing silently.
+- Walk basic blocks with a worklist, not recursion, because a long program can have thousands of blocks.
 
 ### 7.1 Shared data contracts
 
@@ -503,7 +508,9 @@ Run the passes in this order. Repeat until nothing changes, up to 10 rounds.
 - Optimized and unoptimized programs must behave identically, including runtime errors.
 - Folding must use the same wrapping and division rules as the running program.
 - Never fold integer division by zero.
+- Do not fold a text join if the result is longer than 1,000 characters.
 - Never delete prints, calls, stores, or anything that could raise a runtime error.
+- **Exception for limits:** removing or folding work may make a program use less of a limit, never more. So an optimized program may avoid E506 or E509, but may never gain one. An instruction that can raise nothing except E506 or E509 may be removed.
 
 Each change is logged for the UI:
 
@@ -539,7 +546,7 @@ The VM exposes `step()`, which runs one instruction and returns the current inst
 
 - Emit the binary with our own small encoder. Also emit readable text (WAT) for the UI.
 - **Control flow:** WebAssembly has no free jumps. Give each function a `$block` local and one `loop` that selects the current basic block with `br_table`. A jump sets `$block` and repeats the loop.
-- **Text:** stored in a host string table. Imports handle joining, comparing and converting.
+- **Text:** stored in a host string table. Imports handle joining, comparing and converting. They use the same text limits code as the VM.
 - **Arrays:** an 8-byte header holding the length, then one 8-byte slot per element. Memory is handed out in order and never freed during a run.
 - **Runtime errors:** call an imported `trap(code, nodeId)`, which throws.
 - **Integer division:** check for zero and for `-2147483648 / -1` first, because WebAssembly traps on both.
@@ -548,6 +555,8 @@ The VM exposes `step()`, which runs one instruction and returns the current inst
 
 - Call depth: 1,000, not counting `<main>`. The 1,001st nested call is E505. The WebAssembly backend counts it in a global.
 - Array memory: 1,000,000 slots per run. Each array uses its length plus one.
+- Text: one text has at most 1,000,000 UTF-16 units. All texts made by joining or `text(x)` in one run have at most 50,000,000 units, where each costs its length plus 16. Literals cost nothing. Check both before creating the text. Passing either one is E509.
+- Printing: 10,000 lines and 1,000,000 UTF-16 units per run, counting the spaces and line ends that `bolo` adds. A `bolo` that would pass either limit prints nothing and is E508.
 - Time: programs run in a Web Worker, which is stopped after 10 seconds. The VM also stops after 50,000,000 steps.
 
 ---
@@ -627,7 +636,7 @@ On narrow screens, the editor and panel become tabs.
 | IR | three-address code and control flow graph |
 | Optimize | before and after view, list of changes, instruction counts |
 | Code | VM bytecode and WAT side by side |
-| Step view | current instruction, stack, variables, call frames |
+| Step view | current instruction, stack, variables, call frames; only the first 200 characters of a text |
 
 Every panel has a short "Ye phase kya karta hai?" explanation.
 
@@ -715,7 +724,8 @@ Pass
 - **Program tests:** at least 30 files in `tests/programs/`. Each `name.jugnu` has a `name.out` (expected output), a `name.err` (expected errors), or both when a program prints something and then hits a runtime error. At least 10 should fail on purpose.
 - **`.err` format:** one `CODE LINE` pair per line, such as `E301 5`, sorted by position in the source. The list must match exactly, with no missing or extra errors. Warnings are not listed. Test them in unit tests.
 - **Line endings:** commit a `.gitattributes` file containing `* text=auto eol=lf`, so tests behave the same on Windows.
-- **Four-way check:** run each program that compiles on the VM and on WebAssembly, with and without optimization. All four must give the same output and the same runtime error code and line. Skip this for programs that test the time limit.
+- **Four-way check:** run each program that compiles on the VM and on WebAssembly, with and without optimization. All four must give the same output and the same runtime error code and line. Skip this for programs that test the time limit. For programs that test E506 or E509, skip only the comparison between optimized and unoptimized: the VM and WebAssembly must still agree with optimization, and agree without it.
+- **Limits:** test each one exactly at the limit, which works, and just over it, which is an error. Test E509 on both backends.
 - **Every error code** has at least one test.
 - **Every code block in this file** marked `jugnu` is also a test.
 

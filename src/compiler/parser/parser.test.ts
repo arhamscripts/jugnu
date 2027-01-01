@@ -314,3 +314,89 @@ describe('error tokens', () => {
     expect(errorsIn('bolo(1 2 @);')).toEqual(['E201 1']);
   });
 });
+
+describe('nesting limit', () => {
+  const height = (node: AstNode): number => 1 + Math.max(0, ...childNodes(node).map(height));
+  const repeat = (text: string, count: number) => text.repeat(count);
+
+  // Each shape puts a program around `n` levels. They cover every way a tree can grow.
+  const shapes: [string, (n: number) => string][] = [
+    ['- - 1', (n) => `bolo(${repeat('- ', n)}1);`],
+    ['nahi nahi sahi', (n) => `bolo(${repeat('nahi ', n)}sahi);`],
+    ['1 + 1 + 1', (n) => `bolo(1${repeat(' + 1', n)});`],
+    ['2 * 2 * 2', (n) => `bolo(2${repeat(' * 2', n)});`],
+    ['sahi aur sahi', (n) => `bolo(sahi${repeat(' aur sahi', n)});`],
+    ['sahi ya sahi', (n) => `bolo(sahi${repeat(' ya sahi', n)});`],
+    ['a[0][0]', (n) => `bolo(a${repeat('[0]', n)});`],
+    ['a[a[0]]', (n) => `bolo(${repeat('a[', n)}0${repeat(']', n)});`],
+    ['f(f(1))', (n) => `bolo(${repeat('f(', n)}1${repeat(')', n)});`],
+    ['text(text(1))', (n) => `bolo(${repeat('text(', n)}1${repeat(')', n)});`],
+    ['[[1]]', (n) => `bolo(${repeat('[', n)}1${repeat(']', n)});`],
+    ['{ { } }', (n) => `${repeat('{', n)}${repeat('}', n)}`],
+    ['blocks around a type', (n) => `${repeat('{', n)}rakho a: text = b;${repeat('}', n)}`],
+    ['agar ... warna agar', (n) => `agar (a) { }${repeat(' warna agar (a) { }', n)}`],
+    ['agar inside agar', (n) => `${repeat('agar (a) {', n)}${repeat('}', n)}`],
+    ['jabtak inside jabtak', (n) => `${repeat('jabtak (a) {', n)}${repeat('}', n)}`],
+    [
+      'phirse inside phirse',
+      (n) => `${repeat('phirse (i = 0; a; i = i + 1) {', n)}${repeat('}', n)}`,
+    ],
+    ['function body', (n) => `scene f(a: number) ${repeat('{', n)}${repeat('}', n)}`],
+  ];
+
+  it.each(shapes)('allows a tree of 200 levels and no more: %s', (_name, program) => {
+    let n = 1;
+    while (n < 250 && parseSource(program(n + 1)).diagnostics.length === 0) n++;
+    const highest = height(parseSource(program(n)).program);
+    // Some shapes grow by two levels at a time, so they can only reach 199.
+    const growth = highest - height(parseSource(program(n - 1)).program);
+    expect(highest).toBeLessThanOrEqual(200);
+    expect(highest + growth).toBeGreaterThan(200);
+    expect(parseSource(program(n + 1)).diagnostics).toMatchObject([{ code: 'E206' }]);
+  });
+
+  const brackets = (n: number) => `bolo(${repeat('(', n)}1${repeat(')', n)});`;
+
+  it('counts each pair of parentheses as a level, although it adds no node', () => {
+    // Program, Print and the 1 use three levels.
+    expect(parseSource(brackets(197)).diagnostics).toEqual([]);
+    expect(parseSource(brackets(198)).diagnostics).toMatchObject([
+      { code: 'E206', args: { limit: '200' }, span: { start: 'bolo('.length + 198 } },
+    ]);
+  });
+
+  it('adds up parentheses, and a chain built around them', () => {
+    const source = (pairs: number, additions: number) =>
+      `bolo(${repeat('(', pairs)}1${repeat(')', pairs)}${repeat(' + 1', additions)});`;
+    expect(parseSource(source(100, 97)).diagnostics).toEqual([]);
+    expect(parseSource(source(100, 98)).diagnostics).toMatchObject([{ code: 'E206' }]);
+  });
+
+  it('points a chain at the operator that passed the limit', () => {
+    const source = `bolo(1${repeat('+1', 250)});`;
+    expect(parseSource(source).diagnostics).toMatchObject([
+      { code: 'E206', span: { start: 'bolo(1'.length + 197 * 2 } },
+    ]);
+  });
+
+  it('counts levels and not length, so many terms side by side are fine', () => {
+    const lists = repeat('bolo(1 + 2, (3), [4]);\n', 2000);
+    expect(parseSource(lists).diagnostics).toEqual([]);
+  });
+
+  it.each([
+    ['20,000 open brackets', `bolo(${repeat('(', 20_000)}`],
+    ['20,000 nested brackets', brackets(20_000)],
+    ['a 20,000-term sum', `bolo(1${repeat(' + 1', 19_999)});`],
+    ['20,000 open blocks', repeat('{', 20_000)],
+    ['20,000 broken headers', repeat('agar {', 20_000)],
+  ])('reports %s once', (_name, source) => {
+    expect(parseSource(source).diagnostics.filter(({ code }) => code === 'E206')).toHaveLength(1);
+  });
+
+  it('keeps earlier errors and statements, and reports nothing after it', () => {
+    const source = `bolo(;\nbolo(7);\n${brackets(500)}\nbolo(;`;
+    expect(errorsIn(source)).toEqual(['E201 1', 'E206 3']);
+    expect(shape(parseSource(source).program)).toBe('bolo 7;');
+  });
+});

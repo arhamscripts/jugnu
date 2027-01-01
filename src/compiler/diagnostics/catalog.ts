@@ -49,6 +49,10 @@ export const catalog: Readonly<Record<string, Message>> = {
     ur: 'Function kisi block ke andar nahi ban sakta. Isay bahar likhein.',
     en: 'A function cannot be declared inside a block. Move it outside.',
   },
+  E206: {
+    ur: 'Code {limit} se zyada levels andar chala gaya. Isay chhote hisson mein likhein.',
+    en: 'This code is nested more than {limit} levels deep. Split it into smaller parts.',
+  },
 
   // Semantic analysis
   E301: {
@@ -147,8 +151,12 @@ export const catalog: Readonly<Record<string, Message>> = {
     en: 'The program ran for too long and was stopped. Check your loop conditions.',
   },
   E508: {
-    ur: 'Program ne {limit} se zyada lines print kar di, is liye rok diya.',
-    en: 'The program printed more than {limit} lines and was stopped.',
+    ur: 'Program ne {limit} {unit} se zyada print kiya, is liye rok diya.',
+    en: 'The program printed more than {limit} {unit} and was stopped.',
+  },
+  E509: {
+    ur: 'Text bohat bara ho gaya, ya program ne bohat zyada text bana liya.',
+    en: 'This text is too big, or the program has made too much text.',
   },
 };
 
@@ -162,6 +170,8 @@ const terms: Readonly<Record<string, Message>> = {
   '<eof>': { ur: 'program ka end', en: 'the end of the program' },
   '<basetype>': { ur: 'number, decimal, text ya yesno', en: 'number, decimal, text or yesno' },
   '<array>': { ur: 'koi array', en: 'an array' },
+  '<lines>': { ur: 'lines', en: 'lines' },
+  '<characters>': { ur: 'characters', en: 'characters' },
 };
 
 const suggestionText: Message = {

@@ -66,3 +66,9 @@ it('adds the suggestion exactly as SPEC section 6 shows it', () => {
     'Line 5: `cuont` is not declared. Did you mean `count`?',
   );
 });
+
+it('says which print limit was reached', () => {
+  const error = diagnostic('E508', { limit: '10000', unit: '<lines>' });
+  expect(formatDiagnostic(error, 'en')).toContain('more than `10000` lines');
+  expect(formatDiagnostic(error, 'ur')).toContain('`10000` lines se zyada');
+});

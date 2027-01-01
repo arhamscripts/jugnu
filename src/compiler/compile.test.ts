@@ -44,3 +44,25 @@ describe('compile', () => {
     expect(unused.bytecode).not.toBeNull();
   });
 });
+
+describe('very large programs', () => {
+  const repeat = (text: string, count: number) => text.repeat(count);
+
+  it.each([
+    ['brackets', `bolo(${repeat('(', 197)}1${repeat(')', 197)});`],
+    ['a sum', `bolo(1${repeat(' + 1', 197)});`],
+    ['nahi', `bolo(${repeat('nahi ', 197)}sahi);`],
+    ['aur', `bolo(sahi${repeat(' aur sahi', 197)});`],
+    ['blocks', `${repeat('{', 197)}bolo(1);${repeat('}', 197)}`],
+  ])('every phase can handle %s at the nesting limit', (_name, source) => {
+    expect(compile(source).diagnostics).toEqual([]);
+    expect(compile(source).bytecode).not.toBeNull();
+  });
+
+  it('every phase can handle thousands of basic blocks', () => {
+    const result = compile(`rakho x = 1;\n${repeat('agar (x > 0) { x = x + 1; }\n', 5000)}`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.ir?.functions[0].blocks.length).toBeGreaterThan(10_000);
+    expect(result.bytecode).not.toBeNull();
+  });
+});
