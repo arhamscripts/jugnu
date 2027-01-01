@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { lex } from '../lexer/lexer';
+import { childNodes } from '../parser/childNodes';
+import { parse } from '../parser/parser';
+import { analyze } from '../semantic/analyze';
+import { buildIR } from './buildIR';
+import { formatFunction, formatInstr } from './format';
+
+function build(source: string) {
+  const { program } = parse(lex(source).tokens);
+  return { program, ir: buildIR(program, analyze(program)) };
+}
+
+const formatSource = (source: string) => build(source).ir.functions.map(formatFunction);
+
+describe('buildIR', () => {
+  it('turns bolo(2 + 3); into three instructions in <main>', () => {
+    const { ir } = build('bolo(2 + 3);');
+    expect(ir.functions).toHaveLength(1);
+    expect(ir.functions[0]).toMatchObject({ symbolId: null, name: '<main>', params: [] });
+    expect(formatFunction(ir.functions[0])).toEqual(['t1 = 2 + 3', 'print t1', 'return']);
+  });
+
+  it('uses a new temp for each operation, innermost first', () => {
+    expect(formatSource('bolo(1 + 2 + 3);')).toEqual([
+      ['t1 = 1 + 2', 't2 = t1 + 3', 'print t2', 'return'],
+    ]);
+  });
+
+  it('prints a constant without a temp', () => {
+    expect(formatSource('bolo(5);')).toEqual([['print 5', 'return']]);
+  });
+
+  it('gives an empty program a single return', () => {
+    expect(formatSource('')).toEqual([['return']]);
+  });
+});
+
+describe('origins', () => {
+  it('links every instruction to the tree, with the node to blame first', () => {
+    const { program, ir } = build('bolo(2 + 3);');
+    const print = childNodes(program)[0];
+    const sum = childNodes(print)[0];
+    const [two, three] = childNodes(sum);
+    const [block] = ir.functions[0].blocks;
+
+    expect(block.instrs.map((instr) => instr.origins)).toEqual([
+      [sum.id, two.id, three.id],
+      [print.id],
+    ]);
+    expect(block.terminator.origins).toEqual([program.id]);
+  });
+
+  it('gives every instruction a unique id', () => {
+    const [block] = build('bolo(1 + 2);\nbolo(3);').ir.functions[0].blocks;
+    const ids = [...block.instrs, block.terminator].map((instr) => instr.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+it('formatInstr throws for an instruction that is not built yet', () => {
+  const list = { kind: 'temp', id: 1, type: { kind: 'array', element: 'number' } } as const;
+  expect(() => formatInstr({ id: 1, origins: [1], op: 'length', dest: list, array: list })).toThrow(
+    'length is not supported yet',
+  );
+});
