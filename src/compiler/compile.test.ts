@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { compile } from './index';
+
+const opcodes = (result: ReturnType<typeof compile>) =>
+  result.bytecode?.functions[0].code.map((instr) => instr.op);
+
+describe('compile', () => {
+  it('fills in every phase for a correct program', () => {
+    const result = compile('bolo(2 + 3);');
+    expect(result.diagnostics).toEqual([]);
+    expect(result.lexed.tokens).toHaveLength(8);
+    expect(result.parsed.program.items).toHaveLength(1);
+    expect(result.semantic?.types.size).toBe(3);
+    expect(result.ir?.functions).toHaveLength(1);
+    expect(result.optimized?.steps).toHaveLength(1);
+    expect(opcodes(result)).not.toContain('ADD_I');
+  });
+
+  it('leaves the addition to the VM when optimization is off', () => {
+    const result = compile('bolo(2 + 3);', { optimize: false });
+    expect(result.optimized).toBeNull();
+    expect(opcodes(result)).toContain('ADD_I');
+  });
+
+  it('stops before semantic analysis after a syntax error, but keeps the tree', () => {
+    const result = compile('bolo(1);\nbolo(;');
+    expect(result.parsed.program.items).toHaveLength(1);
+    expect(result).toMatchObject({ semantic: null, ir: null, optimized: null, bytecode: null });
+  });
+
+  it('still parses after a lexical error, and lists errors in source order', () => {
+    const { diagnostics } = compile('bolo(;\nbolo(@ 1);\nbolo(2;');
+    expect(diagnostics.map((error) => [error.code, error.span.line])).toEqual([
+      ['E201', 1],
+      ['E101', 2],
+      ['E201', 3],
+    ]);
+  });
+});
