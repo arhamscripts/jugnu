@@ -1,18 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { buildSource } from '../../../tests/support/phases';
 import { formatFunction } from '../ir/format';
+import { foldConstants } from './foldConstants';
 import { optimize } from './optimize';
-import { instructionPass } from './pass';
+import { instructionPass, type Pass } from './pass';
+import { propagateCopies } from './propagateCopies';
+import { simplifyAlgebra } from './simplifyAlgebra';
 
 const irFor = (source: string) => buildSource(source).ir;
-const optimizedText = (source: string) =>
-  formatFunction(optimize(irFor(source), []).ir.functions[0], []);
+
+/** The lines of <main> after running only the given passes. */
+function passText(passes: Pass[], source: string): string[] {
+  const { ir, semantic } = buildSource(source);
+  return formatFunction(optimize(ir, semantic.symbols, passes).ir.functions[0], semantic.symbols);
+}
+
+/** Folding needs the values of earlier temps, so this puts them in place. */
+const foldEverything: Pass[] = [foldConstants, propagateCopies];
 
 describe('constant folding', () => {
   it('replaces 2 + 3 with 5 and logs the change', () => {
     const ir = irFor('bolo(2 + 3);');
     const original = ir.functions[0].blocks[0].instrs[0];
-    const result = optimize(ir, []);
+    const result = optimize(ir, [], [foldConstants]);
 
     expect(formatFunction(result.ir.functions[0], [])).toEqual(['t1 = 5', 'print t1', 'return']);
     expect(result.steps).toEqual([
@@ -31,24 +41,123 @@ describe('constant folding', () => {
   it('carries the id and origins forward, because click-to-trace needs them', () => {
     const ir = irFor('bolo(2 + 3);');
     const before = ir.functions[0].blocks[0].instrs[0];
-    const after = optimize(ir, []).ir.functions[0].blocks[0].instrs[0];
+    const after = optimize(ir, [], [foldConstants]).ir.functions[0].blocks[0].instrs[0];
     expect(after).toMatchObject({ op: 'copy', id: before.id, origins: before.origins });
   });
 
   it('wraps at 32 bits like the running program', () => {
-    expect(optimizedText('bolo(2147483647 + 1);')[0]).toBe('t1 = -2147483648');
+    expect(passText([foldConstants], 'bolo(2147483647 + 1);')[0]).toBe('t1 = -2147483648');
   });
 
-  it('does not touch decimals or text, which add differently', () => {
-    expect(optimize(irFor('bolo(1.5 + 2.5, "a" + "b");'), []).steps).toEqual([]);
+  it.each([
+    ['2147483647 * 2', '-2'],
+    ['-7 / 2', '-3'],
+    ['-7 % 2', '-1'],
+    ['1 - 2', '-1'],
+    ['1.5 + 2.5', '4.0'],
+    ['1.0 / 0.0', 'Infinity'],
+    ['0.0 / 0.0 == 0.0 / 0.0', 'galat'],
+    ['"a" + "b"', '"ab"'],
+    ['"a" == "a"', 'sahi'],
+    ['sahi != galat', 'sahi'],
+    ['3 >= 4', 'galat'],
+    ['nahi sahi', 'galat'],
+    ['number(-2.9)', '-2'],
+    ['decimal(3)', '3.0'],
+    ['text(4.0)', '"4.0"'],
+  ])('folds %s to %s', (source, value) => {
+    const lines = passText(foldEverything, `bolo(${source});`);
+    expect(lines.at(-2)).toBe(`print ${value}`);
   });
 
-  it('leaves an addition alone when one side is not a constant', () => {
-    expect(optimizedText('bolo(1 + 2 + 3);')).toEqual([
+  it.each([
+    ['bolo(1 / 0);', 't1 = 1 / 0'],
+    ['bolo(1 % 0);', 't1 = 1 % 0'],
+    ['bolo(number(3000000000.0));', 't1 = number(3000000000.0)'],
+  ])('leaves %s to the running program, which must report it', (source, line) => {
+    expect(passText([foldConstants], source)[0]).toBe(line);
+  });
+
+  it('joins text up to 1,000 characters and no further', () => {
+    const join = (length: number) => `bolo("${'a'.repeat(length)}" + "b");`;
+    expect(optimize(irFor(join(999)), [], [foldConstants]).steps).toHaveLength(1);
+    expect(optimize(irFor(join(1000)), [], [foldConstants]).steps).toHaveLength(0);
+  });
+
+  it('leaves an operation alone when one side is not a constant', () => {
+    expect(passText([foldConstants], 'bolo(1 + 2 + 3);')).toEqual([
       't1 = 3',
       't2 = t1 + 3',
       'print t2',
       'return',
+    ]);
+  });
+});
+
+describe('algebraic simplification', () => {
+  const simplified = (type: string, expression: string) =>
+    passText([simplifyAlgebra], `rakho x = ${type}; bolo(${expression});`)[1];
+
+  it.each([
+    ['x + 0', 't1 = x'],
+    ['0 + x', 't1 = x'],
+    ['x * 1', 't1 = x'],
+    ['1 * x', 't1 = x'],
+    ['x * 0', 't1 = 0'],
+    ['0 * x', 't1 = 0'],
+    ['x + 1', 't1 = x + 1'],
+  ])('number: %s becomes %s', (expression, expected) => {
+    expect(simplified('5', expression)).toBe(expected);
+  });
+
+  it.each([
+    ['x * 1.0', 't1 = x'],
+    ['1.0 * x', 't1 = x'],
+    ['x / 1.0', 't1 = x'],
+    ['1.0 / x', 't1 = 1.0 / x'],
+    ['x + 0.0', 't1 = x + 0.0'], // wrong for -0
+    ['x * 0.0', 't1 = x * 0.0'], // wrong for NaN and Infinity
+  ])('decimal: %s becomes %s', (expression, expected) => {
+    expect(simplified('5.0', expression)).toBe(expected);
+  });
+});
+
+describe('copy propagation', () => {
+  const propagated = (source: string) => passText([propagateCopies], source);
+
+  it('uses constants and other variables directly, also in a return or branch', () => {
+    expect(propagated('rakho x = 5; rakho y = x; bolo(y + x);')).toEqual([
+      'x = 5', 'y = 5', 't1 = 5 + 5', 'print t1', 'return',
+    ]);
+    expect(propagated('rakho x = sahi; agar (x) { bolo(1); }')[2]).toBe('if sahi jump B1 else B2');
+  });
+
+  it('stops when either side of the copy is written again', () => {
+    const source = 'rakho x = 1 / 1; rakho y = x; x = 2 / 1; bolo(y); y = 3 / 1; bolo(y);';
+    expect(propagated(source)).toEqual([
+      't1 = 1 / 1', 'x = t1', 'y = t1',
+      't2 = 2 / 1', 'x = t2', 'print t1',
+      't3 = 3 / 1', 'y = t3', 'print t3', 'return',
+    ]);
+    expect(propagated('rakho a = [1]; rakho x = a[0]; rakho y = x; x = 7; bolo(y);').at(-2)).toBe(
+      'print t2',
+    );
+  });
+
+  it('keeps the old value when a variable swaps with itself', () => {
+    const source = 'rakho x = 1; rakho y = 2; rakho temp = x; x = y; y = temp; bolo(x, y);';
+    expect(propagated(source).at(-2)).toBe('print 2, 1');
+  });
+
+  it('forgets everything at the end of a block', () => {
+    const source = 'rakho x = 1; jabtak (x < 3) { x = x + 1; } bolo(x);';
+    expect(propagated(source)).toContain('t1 = x < 3');
+    expect(propagated(source)).toContain('print x');
+  });
+
+  it('tells apart two variables with the same name', () => {
+    expect(propagated('rakho x = 1; { rakho x = 2; bolo(x); } bolo(x);')).toEqual([
+      'x = 1', 'x = 2', 'print 2', 'print 1', 'return',
     ]);
   });
 });

@@ -12,7 +12,10 @@ describe('compile', () => {
     expect(result.parsed.program.items).toHaveLength(1);
     expect(result.semantic?.types.size).toBe(3);
     expect(result.ir?.functions).toHaveLength(1);
-    expect(result.optimized?.steps).toHaveLength(1);
+    expect(result.optimized?.steps.map(({ pass }) => pass)).toEqual([
+      'constant-folding',
+      'copy-propagation',
+    ]);
     expect(opcodes(result)).not.toContain('ADD_I');
   });
 

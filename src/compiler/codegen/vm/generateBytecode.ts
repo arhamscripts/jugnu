@@ -1,4 +1,5 @@
 import { makeValue } from '../../../runtime/value';
+import { placeKey } from '../../ir/operands';
 import type {
   BaseType,
   Dest,
@@ -67,8 +68,7 @@ function generateFunction(
 
   /** The slot for a temp or variable, which gets the next free one the first time it is seen. */
   function slotFor(place: Dest): number {
-    // Two variables can share a name through shadowing, so the symbol id tells them apart.
-    const key = place.kind === 'var' ? `v${place.symbolId}` : `t${place.id}`;
+    const key = placeKey(place);
     const existing = slots.get(key);
     if (existing !== undefined) return existing;
     const slot = slotNames.push(place.kind === 'var' ? place.name : key) - 1;

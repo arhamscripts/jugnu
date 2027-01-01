@@ -23,7 +23,7 @@ describe('generateBytecode', () => {
     expect(bytecodeText('bolo(2 + 3);', true)[0]).toEqual([
       'PUSH 5',
       'STORE 0',
-      'LOAD 0',
+      'PUSH 5',
       'PRINT 1',
       'RETURN',
     ]);
