@@ -1,4 +1,4 @@
-import { formatValue, type Value } from '../../../runtime/value';
+import { formatValue, type BaseValue } from '../../../runtime/value';
 import type { Span, SymbolId } from '../../shared/types';
 
 /** Instructions that work only on the stack, so they need nothing but their name. */
@@ -8,15 +8,16 @@ export type SimpleOp =
   | 'CONCAT'
   | 'EQ' | 'NE' | 'LT' | 'LE' | 'GT' | 'GE' | 'NOT'
   | 'TO_I' | 'TO_F' | 'TO_S'
+  | 'FILL_ARRAY' | 'GET_INDEX' | 'SET_INDEX' | 'LENGTH'
   | 'POP' | 'RETURN' | 'RETURN_VALUE';
 
 /** One VM instruction. `id` is the IR instruction it came from, which click-to-trace follows. */
 export type BytecodeInstr = { id: number } & (
   | { op: SimpleOp }
-  | { op: 'PUSH'; value: Value }
+  | { op: 'PUSH'; value: BaseValue }
   | { op: 'LOAD'; slot: number }
   | { op: 'STORE'; slot: number }
-  | { op: 'PRINT'; count: number }
+  | { op: 'PRINT' | 'NEW_ARRAY'; count: number }
   | { op: 'CALL'; fn: number; name: string; argc: number } // fn is an index in `functions`
   | { op: 'JUMP' | 'JUMP_IF_FALSE'; target: number } // an index in the function's code
 );

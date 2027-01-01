@@ -1,0 +1,4 @@
+rakho a = bharo(999999, 0);
+bolo(kitne(a));
+rakho b = bharo(0, 0);
+bolo(kitne(b));

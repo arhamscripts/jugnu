@@ -1,5 +1,4 @@
 import { formatValue, makeValue } from '../../runtime/value';
-import { notBuiltYet } from '../shared/bug';
 import type { Instr, IRFunction, Operand, SymbolInfo, Terminator } from '../shared/types';
 
 /**
@@ -33,11 +32,15 @@ export function formatInstr(instr: Instr | Terminator, symbols: readonly SymbolI
       return instr.dest ? `${formatOperand(instr.dest)} = ${call}` : call;
     }
     case 'newArray':
+      return `${formatOperand(instr.dest)} = [${formatList(instr.elements)}]`;
     case 'fillArray':
+      return `${formatOperand(instr.dest)} = bharo(${formatList([instr.size, instr.value])})`;
     case 'load':
+      return `${formatOperand(instr.dest)} = ${formatElement(instr.array, instr.index)}`;
     case 'store':
+      return `${formatElement(instr.array, instr.index)} = ${formatOperand(instr.value)}`;
     case 'length':
-      return notBuiltYet(instr.op);
+      return `${formatOperand(instr.dest)} = kitne(${formatOperand(instr.array)})`;
   }
 }
 
@@ -61,6 +64,10 @@ function formatOperand(operand: Operand): string {
     case 'var':
       return operand.name;
   }
+}
+
+function formatElement(array: Operand, index: Operand): string {
+  return `${formatOperand(array)}[${formatOperand(index)}]`;
 }
 
 function formatList(operands: Operand[]): string {

@@ -1,4 +1,3 @@
-import { notBuiltYet } from '../shared/bug';
 import type {
   Assign,
   BasicBlock,
@@ -9,6 +8,7 @@ import type {
   For,
   FuncDecl,
   If,
+  Index,
   Instr,
   InstrBase,
   IRFunction,
@@ -95,7 +95,9 @@ class FunctionBuilder {
       case 'VarDecl':
         return this.buildCopy(statement, statement.init);
       case 'Assign':
-        if (statement.target.kind === 'Index') return notBuiltYet('Index');
+        if (statement.target.kind === 'Index') {
+          return this.buildStore(statement.id, statement.target, statement.value);
+        }
         return this.buildCopy(statement, statement.value, statement.target);
       case 'Block':
         return this.buildStatements(statement.body);
@@ -115,6 +117,10 @@ class FunctionBuilder {
         return this.endBlock({ ...this.base(origins), op: 'return', ...(value && { value }) });
       }
       case 'CallStmt': {
+        if (this.isBuiltin(statement.call)) {
+          this.buildExpression(statement.call);
+          return;
+        }
         const { args, origins, fn } = this.buildCallParts(statement.call);
         // No dest: the result is ignored. The call comes first, so it is the one blamed.
         this.emit({ ...this.base([...origins, statement.id]), op: 'call', fn, args });
@@ -131,6 +137,15 @@ class FunctionBuilder {
     const origins = [statement.id, ...(name ? [name.id] : []), ...leafIds([value])];
     const dest = this.variable((name ?? statement).id);
     this.emit({ ...this.base(origins), op: 'copy', dest, value: operand });
+  }
+
+  private buildStore(statementId: NodeId, target: Index, value: Expr): void {
+    const array = this.buildExpression(target.array);
+    const index = this.buildExpression(target.index);
+    const operand = this.buildExpression(value);
+    // The target comes first, because a wrong index is its fault and not the value's.
+    const origins = [target.id, statementId, ...leafIds([target.array, target.index, value])];
+    this.emit({ ...this.base(origins), op: 'store', array, index, value: operand });
   }
 
   private buildIf(statement: If): void {
@@ -251,15 +266,42 @@ class FunctionBuilder {
       case 'Logical':
         return this.buildLogical(expr);
       case 'Call': {
+        if (this.isBuiltin(expr)) return this.buildBuiltinCall(expr);
         const { args, origins, fn } = this.buildCallParts(expr);
         const dest = this.tempFor(expr);
         this.emit({ ...this.base(origins), op: 'call', dest, fn, args });
         return dest;
       }
-      case 'ArrayLit':
-      case 'Index':
-        return notBuiltYet(expr.kind);
+      case 'ArrayLit': {
+        const elements = expr.elements.map((element) => this.buildExpression(element));
+        const dest = this.tempFor(expr);
+        const base = this.base([expr.id, ...leafIds(expr.elements)]);
+        this.emit({ ...base, op: 'newArray', dest, elements });
+        return dest;
+      }
+      case 'Index': {
+        const array = this.buildExpression(expr.array);
+        const index = this.buildExpression(expr.index);
+        const dest = this.tempFor(expr);
+        const base = this.base([expr.id, ...leafIds([expr.array, expr.index])]);
+        this.emit({ ...base, op: 'load', dest, array, index });
+        return dest;
+      }
     }
+  }
+
+  private isBuiltin(call: Call): boolean {
+    return this.semantic.symbols[this.symbolIdOf(call.id)].kind === 'builtin';
+  }
+
+  /** Built-ins are single instructions, not calls. */
+  private buildBuiltinCall(call: Call): Operand {
+    const args = call.args.map((arg) => this.buildExpression(arg));
+    const dest = this.tempFor(call);
+    const base = this.base([call.id, ...leafIds(call.args)]);
+    if (call.callee === 'kitne') this.emit({ ...base, op: 'length', dest, array: args[0] });
+    else this.emit({ ...base, op: 'fillArray', dest, size: args[0], value: args[1] });
+    return dest;
   }
 
   private buildCallParts(call: Call) {

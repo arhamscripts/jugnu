@@ -1,5 +1,4 @@
 import { makeValue } from '../../../runtime/value';
-import { notBuiltYet } from '../../shared/bug';
 import type {
   BaseType,
   Dest,
@@ -151,11 +150,33 @@ function generateFunction(
         return;
       }
       case 'newArray':
+        for (const element of instr.elements) push(id, element);
+        code.push({ id, op: 'NEW_ARRAY', count: instr.elements.length });
+        store(id, instr.dest);
+        return;
       case 'fillArray':
+        push(id, instr.size);
+        push(id, instr.value);
+        code.push({ id, op: 'FILL_ARRAY' });
+        store(id, instr.dest);
+        return;
       case 'load':
+        push(id, instr.array);
+        push(id, instr.index);
+        code.push({ id, op: 'GET_INDEX' });
+        store(id, instr.dest);
+        return;
       case 'store':
+        push(id, instr.array);
+        push(id, instr.index);
+        push(id, instr.value);
+        code.push({ id, op: 'SET_INDEX' });
+        return;
       case 'length':
-        return notBuiltYet(instr.op);
+        push(id, instr.array);
+        code.push({ id, op: 'LENGTH' });
+        store(id, instr.dest);
+        return;
     }
   }
 

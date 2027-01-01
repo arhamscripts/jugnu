@@ -1,0 +1,15 @@
+scene bharDo(list: number[], value: number) {
+  phirse (rakho i = 0; i < kitne(list); i = i + 1) { list[i] = value + i; }
+}
+scene sab(list: number[]): text {
+  rakho line = "";
+  phirse (rakho i = 0; i < kitne(list); i = i + 1) { line = line + text(list[i]) + " "; }
+  yelo line;
+}
+rakho a = bharo(3, 0);
+rakho b = a;
+bharDo(b, 10);
+bolo(sab(a), kitne(a));
+rakho naam = ["Ali", "Sara"];
+naam[1] = naam[0] + naam[1];
+bolo(naam[1], kitne(bharo(0, sahi)));

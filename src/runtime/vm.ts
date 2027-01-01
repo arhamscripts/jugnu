@@ -8,7 +8,7 @@ import {
   addInt32, divInt32, modInt32, mulInt32, negInt32, subInt32, truncateToInt32,
 } from './int32';
 import { DEFAULT_LIMITS, type Limits } from './limits';
-import { formatValue, type Value } from './value';
+import { formatValue, type ArrayValue, type BaseValue, type Value } from './value';
 
 /** What the step view shows after an instruction has run. */
 export interface VmState {
@@ -33,6 +33,7 @@ export class Vm {
 
   private readonly limits: Limits;
   private steps = 0;
+  private usedArraySlots = 0;
 
   constructor(
     private readonly program: BytecodeProgram,
@@ -131,7 +132,7 @@ export class Vm {
 
       case 'EQ':
       case 'NE': {
-        const isEqual = this.pop().value === this.pop().value;
+        const isEqual = this.popBase().value === this.popBase().value;
         return this.pushYesno(isEqual === (instr.op === 'EQ'));
       }
       case 'LT': {
@@ -154,7 +155,7 @@ export class Vm {
         return this.pushYesno(!this.popYesno());
 
       case 'TO_I': {
-        const value = this.pop();
+        const value = this.popBase();
         if (typeof value.value !== 'number') throw new Error('Compiler bug: TO_I needs a number');
         const whole = truncateToInt32(value.value);
         if (whole === null) return this.fail(instr, 'E504', { value: formatValue(value) });
@@ -163,11 +164,39 @@ export class Vm {
       case 'TO_F':
         return this.pushDecimal(this.popNumber());
       case 'TO_S':
-        this.stack.push({ type: 'text', value: formatValue(this.pop()) });
+        this.stack.push({ type: 'text', value: formatValue(this.popBase()) });
         return;
 
+      case 'NEW_ARRAY':
+        return this.pushArray(instr, this.popManyBase(instr.count));
+      case 'FILL_ARRAY': {
+        const value = this.popBase();
+        const size = this.popNumber();
+        if (size < 0) return this.fail(instr, 'E503', { size: String(size) });
+        // Checked before the array is made, so a huge size cannot use up real memory.
+        if (!this.hasRoomFor(size)) return this.fail(instr, 'E506');
+        return this.pushArray(instr, Array.from({ length: size }, () => value));
+      }
+      case 'GET_INDEX': {
+        const index = this.popNumber();
+        const { items } = this.popArray();
+        if (!(index >= 0 && index < items.length)) return this.failIndex(instr, index, items.length);
+        this.stack.push(items[index]);
+        return;
+      }
+      case 'SET_INDEX': {
+        const value = this.popBase();
+        const index = this.popNumber();
+        const { items } = this.popArray();
+        if (!(index >= 0 && index < items.length)) return this.failIndex(instr, index, items.length);
+        items[index] = value;
+        return;
+      }
+      case 'LENGTH':
+        return this.pushNumber(this.popArray().items.length);
+
       case 'PRINT': {
-        this.output += `${this.popMany(instr.count).map(formatValue).join(' ')}\n`;
+        this.output += `${this.popManyBase(instr.count).map(formatValue).join(' ')}\n`;
         return;
       }
       case 'JUMP':
@@ -206,6 +235,20 @@ export class Vm {
     this.frames.length = 0;
   }
 
+  private failIndex(instr: BytecodeInstr, index: number, length: number): void {
+    this.fail(instr, 'E502', { index: String(index), length: String(length) });
+  }
+
+  private hasRoomFor(length: number): boolean {
+    return this.usedArraySlots + length + 1 <= this.limits.arraySlots;
+  }
+
+  private pushArray(instr: BytecodeInstr, items: BaseValue[]): void {
+    if (!this.hasRoomFor(items.length)) return this.fail(instr, 'E506');
+    this.usedArraySlots += items.length + 1;
+    this.stack.push({ type: 'array', items });
+  }
+
   private pushNumber(value: number): void {
     this.stack.push({ type: 'number', value });
   }
@@ -229,20 +272,36 @@ export class Vm {
     return Array.from({ length: count }, () => this.pop()).reverse();
   }
 
+  private popManyBase(count: number): BaseValue[] {
+    return Array.from({ length: count }, () => this.popBase()).reverse();
+  }
+
+  private popArray(): ArrayValue {
+    const value = this.pop();
+    if (value.type !== 'array') throw new Error('Compiler bug: expected an array on the stack');
+    return value;
+  }
+
+  private popBase(): BaseValue {
+    const value = this.pop();
+    if (value.type === 'array') throw new Error('Compiler bug: an array is not allowed here');
+    return value;
+  }
+
   private popNumber(): number {
-    const { value } = this.pop();
+    const { value } = this.popBase();
     if (typeof value !== 'number') throw new Error('Compiler bug: expected a number on the stack');
     return value;
   }
 
   private popText(): string {
-    const { value } = this.pop();
+    const { value } = this.popBase();
     if (typeof value !== 'string') throw new Error('Compiler bug: expected text on the stack');
     return value;
   }
 
   private popYesno(): boolean {
-    const { value } = this.pop();
+    const { value } = this.popBase();
     if (typeof value !== 'boolean') throw new Error('Compiler bug: expected yesno on the stack');
     return value;
   }

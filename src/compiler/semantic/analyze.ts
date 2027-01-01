@@ -1,7 +1,8 @@
 import { suggest } from '../diagnostics/suggest';
-import { notBuiltYet } from '../shared/bug';
 import type {
+  ArrayLit,
   Assign,
+  BaseType,
   Binary,
   Block,
   Break,
@@ -12,6 +13,7 @@ import type {
   Expr,
   For,
   FuncDecl,
+  Index,
   Logical,
   Name,
   NodeId,
@@ -126,7 +128,7 @@ class Analyzer {
       case 'Assign':
         return this.checkAssign(statement);
       case 'Print':
-        for (const arg of statement.args) this.checkExpression(arg);
+        for (const arg of statement.args) this.checkBaseValue(arg);
         return;
       case 'Block':
         this.table.openScope('block');
@@ -250,8 +252,9 @@ class Analyzer {
   }
 
   private checkAssign({ target, value }: Assign): void {
-    if (target.kind === 'Index') return notBuiltYet('Index');
-    const targetType = this.resolveVariable(target);
+    // Changing an element reads the array variable, so `list[0] = 1;` counts as using `list`.
+    const targetType =
+      target.kind === 'Index' ? this.checkExpression(target) : this.resolveVariable(target);
     if (targetType) this.types.set(target.id, targetType);
     const valueType = this.checkExpression(value);
     if (targetType) this.checkAssignable(value, valueType, targetType);
@@ -327,6 +330,15 @@ class Analyzer {
     return type;
   }
 
+  /** Checks a value that must not be an array, such as an argument of `bolo`. */
+  private checkBaseValue(expr: Expr): BaseType | null {
+    const type = this.checkExpression(expr);
+    if (!type) return null;
+    if (type.kind === 'base') return type.name;
+    this.report('E303', expr.span, { expected: '<basetype>', found: formatType(type) });
+    return null;
+  }
+
   private typeOf(expr: Expr): Type | null {
     switch (expr.kind) {
       case 'IntLit':
@@ -350,22 +362,49 @@ class Analyzer {
       case 'Call':
         return this.checkCall(expr);
       case 'ArrayLit':
+        return this.checkArrayLiteral(expr);
       case 'Index':
-        return notBuiltYet(expr.kind);
+        return this.checkIndex(expr);
     }
+  }
+
+  private checkArrayLiteral({ elements }: ArrayLit): Type | null {
+    const types = elements.map((element) => this.checkBaseValue(element));
+    const first = types.find((type) => type !== null);
+    if (!first) return null;
+    const different = types.findIndex((type) => type !== null && type !== first);
+    if (different !== -1) {
+      const args = { expected: first, found: types[different] ?? '' };
+      this.report('E313', elements[different].span, args);
+    }
+    return { kind: 'array', element: first };
+  }
+
+  private checkIndex(expr: Index): Type | null {
+    const array = this.checkExpression(expr.array);
+    const index = this.checkExpression(expr.index);
+    if (!array || !index) return null;
+    if (array.kind !== 'array' || !isBase(index, 'number')) {
+      return this.reportOperator(expr, '[ ]', [array, index]);
+    }
+    return { kind: 'base', name: array.element };
   }
 
   /** Returns the result type, which is void for a function that returns nothing. */
   private checkCall(expr: Call): Type | null {
     const { callee, calleeSpan, args } = expr;
-    const argTypes = args.map((arg) => this.checkExpression(arg));
     const symbol = this.table.lookup(callee);
+    if (symbol?.kind === 'builtin') {
+      this.link(expr.id, symbol, calleeSpan);
+      return callee === 'kitne' ? this.checkKitne(expr) : this.checkBharo(expr);
+    }
+
+    const argTypes = args.map((arg) => this.checkExpression(arg));
     if (!symbol && !this.topLevelVariables.has(callee)) {
       this.reportUndeclared(callee, calleeSpan);
       return null;
     }
     if (symbol) this.link(expr.id, symbol, calleeSpan);
-    if (symbol?.kind === 'builtin') return notBuiltYet(callee);
     if (symbol?.kind !== 'function') {
       this.report('E307', calleeSpan, { name: callee });
       return null;
@@ -376,6 +415,28 @@ class Analyzer {
       args.forEach((arg, i) => this.checkAssignable(arg, argTypes[i], paramTypes[i]));
     }
     return symbol.type;
+  }
+
+  // kitne(list) gives the length of any array.
+  private checkKitne(call: Call): Type {
+    const [type] = call.args.map((arg) => this.checkExpression(arg));
+    if (this.checkArgumentCount(call, 1) && type && type.kind !== 'array') {
+      const args = { expected: '<array>', found: formatType(type) };
+      this.report('E303', call.args[0].span, args);
+    }
+    return NUMBER;
+  }
+
+  // bharo(size, value) makes an array, so the type of `value` decides the type of the result.
+  private checkBharo(call: Call): Type | null {
+    if (!this.checkArgumentCount(call, 2)) {
+      for (const arg of call.args) this.checkExpression(arg);
+      return null;
+    }
+    const [size, value] = call.args;
+    this.checkAssignable(size, this.checkExpression(size), NUMBER);
+    const element = this.checkBaseValue(value);
+    return element && { kind: 'array', element };
   }
 
   private checkArgumentCount({ callee, args, span }: Call, expected: number): boolean {

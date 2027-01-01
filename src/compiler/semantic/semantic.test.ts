@@ -281,3 +281,41 @@ describe('functions', () => {
     expect(diagnostics[0].suggestion).toBeUndefined();
   });
 });
+
+describe('arrays', () => {
+  it.each([
+    ['[1, 2]', 'number[]'],
+    ['["a"]', 'text[]'],
+    ['bharo(3, 1.5)', 'decimal[]'],
+  ])('%s is %s', (source, type) => {
+    const program = `rakho x = ${source}; bolo(kitne(x));`;
+    expect(errorsIn(program)).toEqual([]);
+    expect(variablesIn(program)).toEqual([`x: ${type} 0`]);
+  });
+
+  it.each([
+    ['rakho a = [1]; a[0] = 2;', []],
+    ['rakho a: decimal[] = [1.0]; a[0] = 2; bolo(a[0] + 1);', []],
+    ['scene f(a: number[]) { a[0] = 1; } f([2]);', []],
+    ['bolo(kitne([1, 2.5]));', ['E313 2.5']],
+    ['bolo(kitne(["a", 1, sahi]));', ['E313 1']],
+    ['rakho a: decimal[] = [1, 2]; bolo(a[0]);', ['E303 [1, 2]']],
+    ['rakho x = 5; bolo(x[0]);', ['E304 x[0]']],
+    ['rakho x = 5; x[0] = 1;', ['E304 x[0]']],
+    ['rakho a = [1]; bolo(a[1.5]);', ['E304 a[1.5]']],
+    ['rakho a = [1]; a["x"] = 1;', ['E304 a["x"]']],
+    ['rakho a = [1]; a[0] = "x";', ['E303 "x"']],
+    ['rakho a = [1]; bolo(a == a);', ['E304 a == a']],
+    ['rakho a = [1]; bolo(a);', ['E303 a']],
+    ['rakho a = [1]; bolo(text(a));', ['E314 text(a)']],
+    ['rakho a = [[1], [2]]; bolo(a[0]);', ['E303 [1]', 'E303 [2]']],
+    ['bolo(kitne(5));', ['E303 5']],
+    ['bolo(kitne());', ['E306 kitne()']],
+    ['bolo(kitne(bharo(1.5, 1)));', ['E303 1.5']],
+    ['bolo(kitne(bharo(1, [2])));', ['E303 [2]']],
+    ['bolo(kitne(bharo(1)));', ['E306 bharo(1)']],
+    ['bolo(kitne([missing, 1]));', ['E301 missing']],
+  ])('%s', (source, expected) => {
+    expect(errorsIn(source)).toEqual(expected);
+  });
+});

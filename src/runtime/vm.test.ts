@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { bytecodeFor } from '../../tests/support/phases';
 import type { BytecodeInstr, BytecodeProgram } from '../compiler/codegen/vm/bytecode';
-import type { Value } from './value';
+import type { BaseValue } from './value';
 import { Vm } from './vm';
 
-const number = (value: number): Value => ({ type: 'number', value });
+const number = (value: number): BaseValue => ({ type: 'number', value });
 
 const span = { start: 0, end: 1, line: 4, column: 1 };
 
@@ -120,5 +120,25 @@ describe('call depth', () => {
       args: { limit: '1000' },
       span: { start: source.indexOf('f(n - 1)') },
     });
+  });
+});
+
+describe('array memory', () => {
+  const run = (source: string, arraySlots: number) => {
+    const vm = new Vm(bytecodeFor(source), { arraySlots });
+    vm.run();
+    return vm.error?.code;
+  };
+
+  it('counts each array as its length plus one', () => {
+    expect(run('rakho a = bharo(9, 0); a[0] = 1;', 10)).toBeUndefined();
+    expect(run('rakho a = bharo(10, 0); a[0] = 1;', 10)).toBe('E506');
+  });
+
+  it('adds up every array made during the run, including empty ones', () => {
+    const loop = 'phirse (rakho i = 0; i < 10; i = i + 1) { bharo(0, 0); }';
+    expect(run(loop, 10)).toBeUndefined();
+    expect(run(loop, 9)).toBe('E506');
+    expect(run('kitne([1, 2]); kitne([3]);', 4)).toBe('E506');
   });
 });

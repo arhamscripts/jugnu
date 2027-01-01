@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSource as build } from '../../../tests/support/phases';
 import { childNodes } from '../parser/childNodes';
-import { formatFunction, formatInstr } from './format';
+import { formatFunction } from './format';
 
 function formatSource(source: string): string[][] {
   const { ir, semantic } = build(source);
@@ -51,12 +51,6 @@ describe('origins', () => {
     const ids = [...block.instrs, block.terminator].map((instr) => instr.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
-});
-
-it('formatInstr throws for an instruction that is not built yet', () => {
-  const list = { kind: 'temp', id: 1, type: { kind: 'array', element: 'number' } } as const;
-  const length = { id: 1, origins: [1], op: 'length', dest: list, array: list } as const;
-  expect(() => formatInstr({ ...length, origins: [1] }, [])).toThrow('length is not supported yet');
 });
 
 describe('types in the IR', () => {
@@ -176,5 +170,26 @@ describe('functions', () => {
     expect(formatSource(source)[1]).toEqual([
       'B0:', 'if a jump B1 else B2', 'B1:', 'return 1', 'B2:', 'return 2',
     ]);
+  });
+});
+
+describe('arrays', () => {
+  it('builds reading, writing and the built-in functions as single instructions', () => {
+    const source =
+      'rakho a = [1, 2]; rakho b = bharo(3, "x"); a[0] = a[1] + kitne(b); kitne(a); bharo(1, 1);';
+    expect(formatSource(source)[0]).toEqual([
+      't1 = [1, 2]', 'a = t1',
+      't2 = bharo(3, "x")', 'b = t2',
+      't3 = a[1]', 't4 = kitne(b)', 't5 = t3 + t4', 'a[0] = t5',
+      't6 = kitne(a)',
+      't7 = bharo(1, 1)',
+      'return',
+    ]);
+  });
+
+  it('blames the element, not the whole assignment, for a wrong index', () => {
+    const { program, ir } = build('rakho a = [1]; a[5] = 2;');
+    const store = ir.functions[0].blocks[0].instrs.find((instr) => instr.op === 'store');
+    expect(store?.origins[0]).toBe(childNodes(program.items[1])[0].id);
   });
 });

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { formatValue, makeValue, type Value } from './value';
+import { formatValue, makeValue, type BaseValue } from './value';
 
-it.each<[Value, string]>([
+it.each<[BaseValue, string]>([
   [{ type: 'number', value: -7 }, '-7'],
   [{ type: 'decimal', value: 4 }, '4.0'],
   [{ type: 'decimal', value: -4 }, '-4.0'],
