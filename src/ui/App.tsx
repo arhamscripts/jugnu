@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { compile, type CompileResult } from '../compiler/index';
-import { Vm } from '../runtime/vm';
+import { runProgram } from '../worker/runProgram';
 import { CodePanel } from './code/CodePanel';
 import { IRPanel } from './ir/IRPanel';
 import { MeaningPanel } from './meaning/MeaningPanel';
 import { OptimizePanel } from './optimize/OptimizePanel';
-import { OutputPanel } from './output/OutputPanel';
+import { OutputPanel, type Run } from './output/OutputPanel';
 import { PhasePanel } from './phases/PhasePanel';
 import { phaseStatus, type PhaseId } from './phases/phaseStatus';
 import { ProblemsPanel } from './problems/ProblemsPanel';
@@ -19,34 +19,55 @@ type ResultTab = 'output' | 'problems' | 'symbols';
 export function App() {
   const [source, setSource] = useState('bolo(2 + 3);\n');
   const [result, setResult] = useState<CompileResult | null>(null);
-  const [output, setOutput] = useState<string | null>(null);
+  const [run, setRun] = useState<Run | null>(null);
   const [phase, setPhase] = useState<PhaseId>('tokens');
   const [resultTab, setResultTab] = useState<ResultTab>('output');
 
+  const stopProgram = useRef<(() => void) | null>(null);
+  const isRunning = run?.status === 'running';
+
+  function stop() {
+    stopProgram.current?.();
+    stopProgram.current = null;
+  }
+  useEffect(() => stop, []); // a program must not outlive the page that shows it
+
   function edit(newSource: string) {
+    stop();
     setSource(newSource);
     // The panels describe the old code now, so clear them instead of showing something wrong.
     setResult(null);
-    setOutput(null);
+    setRun(null);
   }
 
   function compileSource(): CompileResult {
+    stop();
     const compiled = compile(source);
     setResult(compiled);
-    setOutput(null);
+    setRun(null);
     if (compiled.diagnostics.length > 0) setResultTab('problems');
     return compiled;
   }
 
-  function run() {
+  function startOrStop() {
+    if (isRunning) {
+      stop();
+      setRun({ ...run, status: 'ended' });
+      return;
+    }
     const { bytecode } = compileSource();
     if (!bytecode) return;
-    // M1 has no loops, so a program always ends. M2 moves this into a Web Worker.
-    const vm = new Vm(bytecode);
-    vm.run();
-    setOutput(vm.output);
+    setRun({ status: 'running', output: '', error: null });
     setResultTab('output');
+    const update = (change: (run: Run) => Run) => setRun((current) => current && change(current));
+    stopProgram.current = runProgram(bytecode, {
+      onOutput: (text) => update((current) => ({ ...current, output: current.output + text })),
+      onEnd: (error) => update((current) => ({ ...current, status: 'ended', error })),
+      onCrash: () => update((current) => ({ ...current, status: 'crashed' })),
+    });
   }
+
+  const problems = result && [...result.diagnostics, ...(run?.error ? [run.error] : [])];
 
   return (
     <div className="app">
@@ -55,8 +76,8 @@ export function App() {
         <button type="button" onClick={compileSource}>
           Compile
         </button>
-        <button type="button" className="primary" onClick={run}>
-          Run
+        <button type="button" className="primary" onClick={startOrStop}>
+          {isRunning ? 'Stop' : 'Run'}
         </button>
         <p className="note">
           Abhi sirf <code>bolo</code>, poore numbers aur <code>+</code> chalte hain. Baaqi language
@@ -82,11 +103,11 @@ export function App() {
             selected={resultTab}
             onSelect={setResultTab}
             tabs={[
-              { id: 'output', label: 'Output', content: <OutputPanel output={output} /> },
+              { id: 'output', label: 'Output', content: <OutputPanel run={run} /> },
               {
                 id: 'problems',
-                label: result ? `Problems (${result.diagnostics.length})` : 'Problems',
-                content: <ProblemsPanel diagnostics={result?.diagnostics ?? null} />,
+                label: problems ? `Problems (${problems.length})` : 'Problems',
+                content: <ProblemsPanel diagnostics={problems} />,
               },
               { id: 'symbols', label: 'Symbols', content: <SymbolsPanel /> },
             ]}

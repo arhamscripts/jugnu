@@ -6,7 +6,7 @@ import { App } from './App';
 import { CodePanel } from './code/CodePanel';
 import { MeaningPanel } from './meaning/MeaningPanel';
 import { OptimizePanel } from './optimize/OptimizePanel';
-import { OutputPanel } from './output/OutputPanel';
+import { OutputPanel, type Run } from './output/OutputPanel';
 import { phaseStatus } from './phases/phaseStatus';
 import { ProblemsPanel } from './problems/ProblemsPanel';
 import { TokensPanel } from './tokens/TokensPanel';
@@ -58,9 +58,19 @@ describe('panels', () => {
     );
   });
 
-  it('Output tells "has not run" apart from "printed nothing"', () => {
-    expect(textOf(<OutputPanel output={null} />)).toContain('Run dabayein');
-    expect(textOf(<OutputPanel output="" />)).toContain('kuch print nahi kiya');
+  it('Output tells apart a program that has not run, printed nothing, or is still running', () => {
+    const ended: Run = { status: 'ended', output: '', error: null };
+    expect(textOf(<OutputPanel run={null} />)).toContain('Run dabayein');
+    expect(textOf(<OutputPanel run={ended} />)).toContain('kuch print nahi kiya');
+    expect(textOf(<OutputPanel run={{ ...ended, status: 'running' }} />)).toContain('chal raha hai');
+  });
+
+  it('Output shows what was printed before a runtime error, then the error', () => {
+    const span = { start: 0, end: 1, line: 2, column: 1 };
+    const error = { code: 'E501', severity: 'error', phase: 'runtime', span, args: {} } as const;
+    expect(textOf(<OutputPanel run={{ status: 'ended', output: '1\n', error }} />)).toBe(
+      '1 ✕ Error E501 Line 2: Zero se divide nahi kar sakte.',
+    );
   });
 
   it('Problems shows the code and the Roman Urdu message', () => {
@@ -71,6 +81,13 @@ describe('panels', () => {
   });
 });
 
+it('Problems tells a warning apart from an error', () => {
+  const { diagnostics } = compile('rakho x = 1;');
+  expect(textOf(<ProblemsPanel diagnostics={diagnostics} />)).toBe(
+    '⚠ Warning W401 Line 1: `x` kabhi istemal nahi hua.',
+  );
+});
+
 describe('phaseStatus', () => {
   it('is waiting before the first compile', () => {
     expect(new Set(Object.values(phaseStatus(null)))).toEqual(new Set(['waiting']));
@@ -78,6 +95,10 @@ describe('phaseStatus', () => {
 
   it('is done for every phase of a correct program', () => {
     expect(new Set(Object.values(phaseStatus(good)))).toEqual(new Set(['done']));
+  });
+
+  it('does not show a warning as a failed phase', () => {
+    expect(phaseStatus(compile('rakho x = 1;')).meaning).toBe('done');
   });
 
   it('marks the phase with the error and leaves later phases waiting', () => {

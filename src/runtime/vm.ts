@@ -3,7 +3,7 @@ import type {
   BytecodeInstr,
   BytecodeProgram,
 } from '../compiler/codegen/vm/bytecode';
-import type { Diagnostic } from '../compiler/shared/types';
+import type { Diagnostic, Span } from '../compiler/shared/types';
 import {
   addInt32, divInt32, modInt32, mulInt32, negInt32, subInt32, truncateToInt32,
 } from './int32';
@@ -34,6 +34,7 @@ export class Vm {
   private readonly limits: Limits;
   private steps = 0;
   private usedArraySlots = 0;
+  private printedLines = 0;
 
   constructor(
     private readonly program: BytecodeProgram,
@@ -43,9 +44,22 @@ export class Vm {
     this.enter(program.functions[0], []);
   }
 
-  /** Runs to the end. It skips the snapshots that step() makes, because they are slow. */
-  run(): void {
-    while (this.frames.length > 0) this.execute();
+  get isFinished(): boolean {
+    return this.frames.length === 0;
+  }
+
+  /** The source of the instruction that runs next, or null when the program has ended. */
+  get currentSpan(): Span | null {
+    const frame = this.frames.at(-1);
+    return frame ? (this.program.blame.get(frame.fn.code[frame.position].id) ?? null) : null;
+  }
+
+  /**
+   * Runs to the end, or for a number of steps if one is given.
+   * It skips the snapshots that step() makes, because they are slow.
+   */
+  run(maxSteps = Infinity): void {
+    for (let step = 0; step < maxSteps && !this.isFinished; step++) this.execute();
   }
 
   /** Runs one instruction and returns a copy of the machine's state. */
@@ -196,6 +210,8 @@ export class Vm {
         return this.pushNumber(this.popArray().items.length);
 
       case 'PRINT': {
+        const limit = this.limits.printedLines;
+        if (++this.printedLines > limit) return this.fail(instr, 'E508', { limit: String(limit) });
         this.output += `${this.popManyBase(instr.count).map(formatValue).join(' ')}\n`;
         return;
       }

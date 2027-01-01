@@ -142,3 +142,18 @@ describe('array memory', () => {
     expect(run('kitne([1, 2]); kitne([3]);', 4)).toBe('E506');
   });
 });
+
+it('stops a program that prints too many lines, and keeps the lines before that', () => {
+  const vm = new Vm(bytecodeFor('jabtak (sahi) {\n  bolo("x");\n}'), { printedLines: 3 });
+  vm.run();
+  expect(vm.output).toBe('x\nx\nx\n');
+  expect(vm.error).toMatchObject({ code: 'E508', args: { limit: '3' }, span: { line: 2 } });
+});
+
+it('can run in slices and say where it is', () => {
+  const vm = new Vm(bytecodeFor('bolo(1);\nbolo(2);'));
+  vm.run(2);
+  expect([vm.output, vm.isFinished, vm.currentSpan?.line]).toEqual(['1\n', false, 2]);
+  vm.run();
+  expect([vm.output, vm.isFinished, vm.currentSpan]).toEqual(['1\n2\n', true, null]);
+});
