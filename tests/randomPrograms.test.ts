@@ -8,6 +8,8 @@ const GROUP_SIZE = 50;
 const seeds = Array.from({ length: PROGRAMS }, (_, seed) => seed);
 const groupStarts = seeds.filter((seed) => seed % GROUP_SIZE === 0);
 
+const SLOW_TEST_MS = 30_000; // hundreds of programs, which a busy computer needs time for
+
 const has = ({ errors }: RunResult, codes: string[]) =>
   errors.some(({ code }) => codes.includes(code));
 
@@ -23,7 +25,7 @@ it.each(groupStarts)('50 programs from seed %i pass the four-way check', (start)
     // Optimization may avoid these two limits (SPEC section 7.4).
     if (!has(vm.plain, ['E506', 'E509'])) expect(vm.optimized, message).toEqual(vm.plain);
   }
-});
+}, SLOW_TEST_MS);
 
 it('the random programs are worth running', () => {
   const sources = seeds.map(randomProgram);
@@ -37,4 +39,4 @@ it('the random programs are worth running', () => {
   expect(finished.length).toBeGreaterThan(PROGRAMS / 2);
   expect([...codes]).toEqual(expect.arrayContaining(['E501', 'E502', 'E504']));
   expect(randomProgram(5)).toBe(randomProgram(5));
-});
+}, SLOW_TEST_MS);

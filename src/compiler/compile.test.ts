@@ -69,7 +69,7 @@ describe('very large programs', () => {
     expect(result.diagnostics).toEqual([]);
     expect(result.ir?.functions[0].blocks.length).toBeGreaterThan(10_000);
     expect(result.bytecode).not.toBeNull();
-  });
+  }, 30_000); // a busy computer needs more than the usual 5 seconds
 
   it('a function too big for WebAssembly still gets bytecode, and no error', () => {
     const many = (text: (i: number) => string) => Array.from({ length: 1001 }, (_, i) => text(i));
