@@ -3,12 +3,13 @@ import type { IRFunction, IRProgram, OptimizationStep, SymbolInfo } from '../sha
 import { foldConstants } from './foldConstants';
 import type { Pass } from './pass';
 import { propagateCopies } from './propagateCopies';
+import { shareSubexpressions } from './shareSubexpressions';
 import { simplifyAlgebra } from './simplifyAlgebra';
 
 const MAX_ROUNDS = 10;
 
 /** In the order of SPEC section 7.4. */
-const PASSES: readonly Pass[] = [foldConstants, simplifyAlgebra, propagateCopies];
+const PASSES: readonly Pass[] = [foldConstants, simplifyAlgebra, propagateCopies, shareSubexpressions];
 
 export interface OptimizeResult {
   ir: IRProgram;

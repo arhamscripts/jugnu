@@ -5,6 +5,7 @@ import { foldConstants } from './foldConstants';
 import { optimize } from './optimize';
 import { instructionPass, type Pass } from './pass';
 import { propagateCopies } from './propagateCopies';
+import { shareSubexpressions } from './shareSubexpressions';
 import { simplifyAlgebra } from './simplifyAlgebra';
 
 const irFor = (source: string) => buildSource(source).ir;
@@ -159,6 +160,49 @@ describe('copy propagation', () => {
     expect(propagated('rakho x = 1; { rakho x = 2; bolo(x); } bolo(x);')).toEqual([
       'x = 1', 'x = 2', 'print 2', 'print 1', 'return',
     ]);
+  });
+});
+
+describe('common subexpressions', () => {
+  /** The instructions that were replaced by a copy, such as `t2 = a * b → t2 = t1`. */
+  function shared(source: string): string[] {
+    const { ir, semantic } = buildSource(source);
+    return optimize(ir, semantic.symbols, [shareSubexpressions]).steps.map(
+      ({ before, after }) => `${before} → ${after}`,
+    );
+  }
+
+  it.each([
+    ['rakho a = 3; bolo(a * a, a * a);', ['t2 = a * a → t2 = t1']],
+    ['rakho a = 3; bolo(text(a), text(a));', ['t2 = text(a) → t2 = t1']],
+    ['rakho a = [3]; bolo(a[0], a[0]);', ['t3 = a[0] → t3 = t2']],
+    ['rakho a = [3]; rakho b = [4]; b[0] = kitne(a); bolo(kitne(a));', ['t4 = kitne(a) → t4 = t3']],
+    ['rakho a = 3; bolo(a - 1, 1 - a);', []],
+    ['rakho a = 3; bolo(a / 2, decimal(a) / 2.0);', []],
+  ])('%s', (source, expected) => {
+    expect(shared(source)).toEqual(expected);
+  });
+
+  it('computes again after a variable in the expression has changed', () => {
+    expect(shared('rakho a = 3; bolo(a * 2); a = 4; bolo(a * 2);')).toEqual([]);
+    expect(shared('rakho a = 3; a = a + 1; a = a + 1; bolo(a);')).toEqual([]);
+  });
+
+  it('reads an array again after a write, which may be to the same array', () => {
+    expect(shared('rakho a = [1]; rakho b = a; bolo(a[0]); b[0] = 2; bolo(a[0]);')).toEqual([]);
+    expect(
+      shared('scene f(a: number[]) { a[0] = 2; } rakho a = [1]; bolo(a[0]); f(a); bolo(a[0]);'),
+    ).toEqual([]);
+  });
+
+  it('never shares arrays or calls', () => {
+    expect(shared('rakho a = [1, 2]; rakho b = [1, 2]; a[0] = 5; bolo(b[0]);')).toEqual([]);
+    expect(shared('rakho a = bharo(1, 2); rakho b = bharo(1, 2); a[0] = 5; bolo(b[0]);')).toEqual([]);
+    expect(shared('scene f(): number { bolo(1); yelo 1; } bolo(f(), f());')).toEqual([]);
+  });
+
+  it('does not share across blocks', () => {
+    expect(shared('rakho a = 3; agar (a > 1) { bolo(a * a); } bolo(a * a);')).toEqual([]);
   });
 });
 
