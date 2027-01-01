@@ -1,6 +1,12 @@
 import { formatInstr } from '../ir/format';
-import type { Instr, IRProgram, OptimizationStep, SymbolInfo } from '../shared/types';
+import type { IRFunction, IRProgram, OptimizationStep, SymbolInfo } from '../shared/types';
 import { foldConstants } from './foldConstants';
+import type { Pass } from './pass';
+
+const MAX_ROUNDS = 10;
+
+/** In the order of SPEC section 7.4. */
+const PASSES: readonly Pass[] = [foldConstants];
 
 export interface OptimizeResult {
   ir: IRProgram;
@@ -10,33 +16,14 @@ export interface OptimizeResult {
 }
 
 /** Returns an improved copy of the IR and a log of every change. */
-export function optimize(ir: IRProgram, symbols: readonly SymbolInfo[]): OptimizeResult {
+export function optimize(
+  ir: IRProgram,
+  symbols: readonly SymbolInfo[],
+  passes: readonly Pass[] = PASSES,
+): OptimizeResult {
   const steps: OptimizationStep[] = [];
-
-  function fold(instr: Instr, functionName: string): Instr {
-    const folded = foldConstants(instr);
-    if (folded !== instr) {
-      steps.push({
-        round: 1, // one pass cannot create new work for itself, so M1 needs no second round
-        pass: 'constant-folding',
-        functionName,
-        before: formatInstr(instr, symbols),
-        after: formatInstr(folded, symbols),
-        instrIds: [instr.id],
-        origins: instr.origins,
-      });
-    }
-    return folded;
-  }
-
-  const optimized: IRProgram = {
-    functions: ir.functions.map((fn) => ({
-      ...fn,
-      blocks: fn.blocks.map((block) => ({
-        ...block,
-        instrs: block.instrs.map((instr) => fold(instr, fn.name)),
-      })),
-    })),
+  const optimized = {
+    functions: ir.functions.map((fn) => optimizeFunction(fn, symbols, passes, steps)),
   };
   return {
     ir: optimized,
@@ -44,6 +31,34 @@ export function optimize(ir: IRProgram, symbols: readonly SymbolInfo[]): Optimiz
     countBefore: countInstructions(ir),
     countAfter: countInstructions(optimized),
   };
+}
+
+/** Repeats all passes until a round changes nothing, because one pass can make work for another. */
+function optimizeFunction(
+  original: IRFunction,
+  symbols: readonly SymbolInfo[],
+  passes: readonly Pass[],
+  steps: OptimizationStep[],
+): IRFunction {
+  let fn = original;
+  for (let round = 1; round <= MAX_ROUNDS; round++) {
+    const stepsBefore = steps.length;
+    for (const pass of passes) {
+      fn = pass.run(fn, (before, after) => {
+        steps.push({
+          round,
+          pass: pass.name,
+          functionName: fn.name,
+          before: formatInstr(before, symbols),
+          after: after && formatInstr(after, symbols),
+          instrIds: [before.id],
+          origins: before.origins,
+        });
+      });
+    }
+    if (steps.length === stepsBefore) break;
+  }
+  return fn;
 }
 
 function countInstructions(ir: IRProgram): number {

@@ -1,8 +1,11 @@
 import { addInt32 } from '../../runtime/int32';
 import type { Instr, Operand } from '../shared/types';
+import { instructionPass } from './pass';
 
 /** Does maths on constants while compiling: `t1 = 2 + 3` becomes `t1 = 5`. */
-export function foldConstants(instr: Instr): Instr {
+export const foldConstants = instructionPass('constant-folding', fold);
+
+function fold(instr: Instr): Instr {
   if (instr.op !== 'binary' || instr.operator !== '+') return instr;
 
   const left = numberConstant(instr.left);

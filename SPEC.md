@@ -548,12 +548,14 @@ The VM exposes `step()`, which runs one instruction and returns the current inst
 - **Control flow:** WebAssembly has no free jumps. Give each function a `$block` local and one `loop` that selects the current basic block with `br_table`. A jump sets `$block` and repeats the loop.
 - **Text:** stored in a host string table. Imports handle joining, comparing and converting. They use the same text limits code as the VM.
 - **Arrays:** an 8-byte header holding the length, then one 8-byte slot per element. Memory is handed out in order and never freed during a run.
-- **Runtime errors:** call an imported `trap(code, nodeId)`, which throws.
+- **Runtime errors:** call an imported `trap(code, nodeId, a, b)`, which throws. `a` and `b` are `f64` details for the message: the index and length for E502, the size for E503, the value for E504. Otherwise they are 0.
+- **Locals:** temps whose lifetimes do not overlap share a local. Every local uses part of the browser's own call stack, which must hold 1,000 nested calls.
+- **Checkpoints:** after every 1,000,000 block switches, call an imported `checkpoint(nodeId)`. It sends the output so far and says where the program is, which is where E507 points.
 - **Integer division:** check for zero and for `-2147483648 / -1` first, because WebAssembly traps on both.
 
 ### 7.7 Limits shared by both backends
 
-- Call depth: 1,000, not counting `<main>`. The 1,001st nested call is E505. The WebAssembly backend counts it in a global.
+- Call depth: 1,000, not counting `<main>`. The 1,001st nested call is E505. The WebAssembly backend counts it in a global. If a function has so many variables that the browser's own stack runs out first, that is also E505, at the last call.
 - Array memory: 1,000,000 slots per run. Each array uses its length plus one.
 - Text: one text has at most 1,000,000 UTF-16 units. All texts made by joining or `text(x)` in one run have at most 50,000,000 units, where each costs its length plus 16. Literals cost nothing. Check both before creating the text. Passing either one is E509.
 - Printing: 10,000 lines and 1,000,000 UTF-16 units per run, counting the spaces and line ends that `bolo` adds. A `bolo` that would pass either limit prints nothing and is E508.
@@ -618,7 +620,7 @@ Clicking line 1 highlights its tokens, tree node and first IR instruction. In th
 
 ### 9.1 Layout
 
-- **Top bar:** Jugnu logo, sample programs, Compile, Run, Step, language switch (Roman Urdu / English), theme switch
+- **Top bar:** Jugnu logo, sample programs, Compile, Run, a choice of VM (the default) or WebAssembly for Run, Step, language switch (Roman Urdu / English), theme switch
 - **Phase rail:** Tokens → Tree → Meaning → IR → Optimize → Code. Each shows waiting, done or error, plus time taken.
 - **Left:** Monaco editor with Jugnu highlighting, error underlines and keyword completion
 - **Right:** panel for the selected phase

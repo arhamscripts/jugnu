@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildSource } from '../../../tests/support/phases';
 import { formatFunction } from '../ir/format';
 import { optimize } from './optimize';
+import { instructionPass } from './pass';
 
 const irFor = (source: string) => buildSource(source).ir;
 const optimizedText = (source: string) =>
@@ -66,5 +67,20 @@ describe('optimize', () => {
 
   it('counts terminators as instructions', () => {
     expect(optimize(irFor('bolo(2 + 3);'), [])).toMatchObject({ countBefore: 3, countAfter: 3 });
+  });
+
+  it('repeats its passes until a round changes nothing', () => {
+    // Each round lowers one constant by 1, like a pass that keeps making work for itself.
+    const countDown = (stopAt: number) =>
+      instructionPass('count-down', (instr) => {
+        if (instr.op !== 'print' || instr.args[0].kind !== 'const') return instr;
+        const value = Number(instr.args[0].value);
+        if (value <= stopAt) return instr;
+        return { ...instr, args: [{ kind: 'const', type: 'number', value: value - 1 }] };
+      });
+    const rounds = (stopAt: number) =>
+      optimize(irFor('bolo(50);'), [], [countDown(stopAt)]).steps.map(({ round }) => round);
+    expect(rounds(47)).toEqual([1, 2, 3]);
+    expect(rounds(0)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); // the limit
   });
 });
