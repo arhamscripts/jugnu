@@ -30,7 +30,21 @@ export function runProgram(
   handlers: RunHandlers,
   createWorker: () => WorkerLike = startWorker,
 ): () => void {
-  const worker = createWorker();
+  let worker: WorkerLike | null = null;
+  try {
+    worker = createWorker();
+    worker.postMessage(program);
+  } catch (error) {
+    console.error(error);
+    worker?.terminate();
+    handlers.onCrash();
+    return () => undefined;
+  }
+  return watch(worker, program, handlers);
+}
+
+/** Passes on what the worker sends until the program ends or its time is up. */
+function watch(worker: WorkerLike, program: BytecodeProgram, handlers: RunHandlers): () => void {
   let at: Span | null = program.blame.get(program.functions[0].code[0].id) ?? null;
 
   const stop = () => {
@@ -58,7 +72,6 @@ export function runProgram(
     stop();
     handlers.onCrash();
   };
-  worker.postMessage(program);
   return stop;
 }
 

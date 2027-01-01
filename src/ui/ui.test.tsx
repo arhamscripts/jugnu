@@ -77,6 +77,12 @@ describe('panels', () => {
     );
   });
 
+  it('Output says that a crash is the fault of Jugnu, with what was printed before it', () => {
+    const text = textOf(<OutputPanel run={{ status: 'crashed', output: '1\n', error: null }} />);
+    expect(text).toContain('1 ✕');
+    expect(text).toContain('Jugnu ki apni ghalti');
+  });
+
   it('Problems shows the code and the Roman Urdu message', () => {
     const { diagnostics } = compile('bolo(2 + );');
     expect(textOf(<ProblemsPanel diagnostics={diagnostics} />)).toBe(

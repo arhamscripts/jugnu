@@ -57,7 +57,10 @@ describe('runProgram', () => {
     };
     stop = runProgram(program, handlers, () => worker);
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('sends the program and passes on its output and end', () => {
     expect(postMessage).toHaveBeenCalledWith(program);
@@ -94,6 +97,29 @@ describe('runProgram', () => {
   it('reports a crash of the worker', () => {
     worker.onerror?.(new Event('error') as ErrorEvent);
     expect(handlers.onCrash).toHaveBeenCalledOnce();
+    expect(terminate).toHaveBeenCalled();
+  });
+
+  it('reports a crash if the worker cannot start', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const noWorker = () => {
+      throw new Error('blocked');
+    };
+    expect(() => runProgram(program, handlers, noWorker)()).not.toThrow();
+    expect(handlers.onCrash).toHaveBeenCalledOnce();
+  });
+
+  it('reports a crash if the program cannot be sent, and nothing after that', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.clearAllMocks();
+    stop();
+    postMessage.mockImplementationOnce(() => {
+      throw new Error('cannot be copied');
+    });
+    runProgram(program, handlers, () => worker);
+    vi.advanceTimersByTime(20_000);
+    expect(handlers.onCrash).toHaveBeenCalledOnce();
+    expect(handlers.onEnd).not.toHaveBeenCalled();
     expect(terminate).toHaveBeenCalled();
   });
 });

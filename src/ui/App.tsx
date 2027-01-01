@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { compile, type CompileResult } from '../compiler/index';
+import type { CompileResult } from '../compiler/index';
 import { runProgram } from '../worker/runProgram';
 import { CodePanel } from './code/CodePanel';
+import { compileSafely } from './compileSafely';
 import { IRPanel } from './ir/IRPanel';
 import { MeaningPanel } from './meaning/MeaningPanel';
 import { OptimizePanel } from './optimize/OptimizePanel';
@@ -53,12 +54,13 @@ export function App() {
     setRun(null);
   }
 
-  function compileSource(): CompileResult {
+  function compileSource(): CompileResult | null {
     stop();
-    const compiled = compile(source);
+    const compiled = compileSafely(source);
     setResult(compiled);
-    setRun(null);
-    if (compiled.diagnostics.length > 0) setResultTab('problems');
+    setRun(compiled ? null : { status: 'crashed', output: '', error: null });
+    if (!compiled) setResultTab('output');
+    else if (compiled.diagnostics.length > 0) setResultTab('problems');
     return compiled;
   }
 
@@ -68,7 +70,7 @@ export function App() {
       setRun({ ...run, status: 'ended' });
       return;
     }
-    const { bytecode } = compileSource();
+    const bytecode = compileSource()?.bytecode;
     if (!bytecode) return;
     setRun({ status: 'running', output: '', error: null });
     setResultTab('output');
