@@ -1,4 +1,5 @@
 import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { texts, useTexts } from '../language/language';
 import type { PhaseStatus } from '../phases/phaseStatus';
 
 export interface Tab<Id extends string> {
@@ -16,14 +17,15 @@ interface Props<Id extends string> {
 }
 
 // A symbol and a word, so the status never depends on colour alone.
-const statusText: Record<PhaseStatus, { icon: string; word: string }> = {
-  waiting: { icon: '○', word: 'intezar' },
-  done: { icon: '✓', word: 'ho gaya' },
-  error: { icon: '✕', word: 'error' },
-};
+const STATUS_ICONS: Record<PhaseStatus, string> = { waiting: '○', done: '✓', error: '✕' };
+const STATUS_WORDS = texts<Record<PhaseStatus, string>>(
+  { waiting: 'intezar', done: 'ho gaya', error: 'error' },
+  { waiting: 'waiting', done: 'done', error: 'error' },
+);
 
 /** Tabs that follow the usual keyboard pattern: arrows move, Home and End jump. */
 export function Tabs<Id extends string>({ label, tabs, selected, onSelect }: Props<Id>) {
+  const statusWords = useTexts(STATUS_WORDS);
   const baseId = useId();
   const selectedIndex = tabs.findIndex((tab) => tab.id === selected);
 
@@ -59,7 +61,7 @@ export function Tabs<Id extends string>({ label, tabs, selected, onSelect }: Pro
             {tabLabel}
             {status && (
               <span className={`status ${status}`}>
-                <span aria-hidden="true">{statusText[status].icon}</span> {statusText[status].word}
+                <span aria-hidden="true">{STATUS_ICONS[status]}</span> {statusWords[status]}
               </span>
             )}
           </button>

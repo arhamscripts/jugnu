@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { texts, useTexts } from '../language/language';
+
+const QUESTION = texts('Ye phase kya karta hai?', 'What does this phase do?');
 
 interface Props {
   about: string;
@@ -8,10 +11,11 @@ interface Props {
 
 /** The frame every phase panel shares: a short explanation, then the phase's result. */
 export function PhasePanel({ about, missing, children }: Props) {
+  const question = useTexts(QUESTION);
   return (
     <>
       <details className="about" open>
-        <summary>Ye phase kya karta hai?</summary>
+        <summary>{question}</summary>
         <p>{about}</p>
       </details>
       {missing === null ? children : <p className="note">{missing}</p>}

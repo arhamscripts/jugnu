@@ -1,20 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Language } from '../compiler/diagnostics/catalog';
 import type { CompileResult } from '../compiler/index';
 import type { Backend, Job } from '../worker/execute';
 import { runProgram } from '../worker/runProgram';
-import { CodePanel } from './code/CodePanel';
 import { compileSafely } from './compileSafely';
-import { IRPanel } from './ir/IRPanel';
-import { MeaningPanel } from './meaning/MeaningPanel';
-import { OptimizePanel } from './optimize/OptimizePanel';
+import { LanguageContext, texts } from './language/language';
 import { OutputPanel, type Run } from './output/OutputPanel';
-import { PhasePanel } from './phases/PhasePanel';
-import { phaseStatus, type PhaseId } from './phases/phaseStatus';
+import type { PhaseId } from './phases/phaseStatus';
+import { missingText, phaseTabs } from './phases/phaseTabs';
 import { ProblemsPanel } from './problems/ProblemsPanel';
 import { SymbolsPanel } from './symbols/SymbolsPanel';
-import { Tabs, type Tab } from './tabs/Tabs';
-import { TokensPanel } from './tokens/TokensPanel';
-import { TreePanel } from './tree/TreePanel';
+import { Tabs } from './tabs/Tabs';
+import { TraceProvider } from './trace/TraceProvider';
 
 type ResultTab = 'output' | 'problems' | 'symbols';
 
@@ -28,13 +25,17 @@ rakho x: number = factorial(5);
 bolo("Jawab:", x);
 `;
 
-const NOT_COMPILED = 'Natija dekhne ke liye Compile dabayein.';
-const STOPPED_BY_ERRORS = 'Ye phase nahi chala, kyun ke code mein errors hain. Problems dekhein.';
+const TEXTS = texts(
+  { backend: 'Kis par chalana hai?', language: 'Zaban' },
+  { backend: 'Run on', language: 'Language' },
+);
 
 export function App() {
   const [source, setSource] = useState(SAMPLE);
   const [result, setResult] = useState<CompileResult | null>(null);
   const [run, setRun] = useState<Run | null>(null);
+  const [language, setLanguage] = useState<Language>('ur');
+  const t = TEXTS[language];
   const [backend, setBackend] = useState<Backend>('vm');
   const [phase, setPhase] = useState<PhaseId>('tokens');
   const [resultTab, setResultTab] = useState<ResultTab>('output');
@@ -47,6 +48,10 @@ export function App() {
     stopProgram.current = null;
   }
   useEffect(() => stop, []); // a program must not outlive the page that shows it
+  useEffect(() => {
+    // Tells screen readers and translators which language the page is in.
+    document.documentElement.lang = language === 'ur' ? 'ur-Latn' : 'en';
+  }, [language]);
 
   function edit(newSource: string) {
     stop();
@@ -96,139 +101,85 @@ export function App() {
   const problems = result && [...result.diagnostics, ...(run?.error ? [run.error] : [])];
 
   return (
-    <div className="app">
-      <header>
-        <h1>Jugnu</h1>
-        <button type="button" onClick={compileSource}>
-          Compile
-        </button>
-        <button type="button" className="primary" onClick={startOrStop}>
-          {isRunning ? 'Stop' : 'Run'}
-        </button>
-        <label className="backend">
-          Kis par chalana hai?
-          <select
-            value={backend}
-            disabled={isRunning}
-            onChange={(event) => setBackend(event.target.value as Backend)}
-          >
-            <option value="vm">VM</option>
-            <option value="wasm">WebAssembly</option>
-          </select>
-        </label>
-      </header>
-      <main>
-        <div className="editor">
-          <label htmlFor="source">Code</label>
-          <textarea
-            id="source"
-            value={source}
-            onChange={(event) => edit(event.target.value)}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-          />
+    <LanguageContext value={language}>
+      <TraceProvider result={result}>
+        <div className="app">
+          <header>
+            <h1>Jugnu</h1>
+            <button type="button" onClick={compileSource}>
+              Compile
+            </button>
+            <button type="button" className="primary" onClick={startOrStop}>
+              {isRunning ? 'Stop' : 'Run'}
+            </button>
+            <label className="choice">
+              {t.backend}
+              <select
+                value={backend}
+                disabled={isRunning}
+                onChange={(event) => setBackend(event.target.value as Backend)}
+              >
+                <option value="vm">VM</option>
+                <option value="wasm">WebAssembly</option>
+              </select>
+            </label>
+            <label className="choice">
+              {t.language}
+              <select
+                value={language}
+                onChange={(event) => setLanguage(event.target.value as Language)}
+              >
+                <option value="ur">Roman Urdu</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+          </header>
+          <main>
+            <div className="editor">
+              <label htmlFor="source">Code</label>
+              <textarea
+                id="source"
+                value={source}
+                onChange={(event) => edit(event.target.value)}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+              />
+            </div>
+            <Tabs
+              label="Compiler phases"
+              tabs={phaseTabs(result, language)}
+              selected={phase}
+              onSelect={setPhase}
+            />
+            <div className="results">
+              <Tabs
+                label="Results"
+                selected={resultTab}
+                onSelect={setResultTab}
+                tabs={[
+                  { id: 'output', label: 'Output', content: <OutputPanel run={run} /> },
+                  {
+                    id: 'problems',
+                    label: problems ? `Problems (${problems.length})` : 'Problems',
+                    content: <ProblemsPanel diagnostics={problems} />,
+                  },
+                  {
+                    id: 'symbols',
+                    label: 'Symbols',
+                    content: (
+                      <SymbolsPanel
+                        semantic={result?.semantic ?? null}
+                        missing={missingText(result, language)}
+                      />
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          </main>
         </div>
-        <Tabs label="Compiler phases" tabs={phaseTabs(result)} selected={phase} onSelect={setPhase} />
-        <div className="results">
-          <Tabs
-            label="Results"
-            selected={resultTab}
-            onSelect={setResultTab}
-            tabs={[
-              { id: 'output', label: 'Output', content: <OutputPanel run={run} /> },
-              {
-                id: 'problems',
-                label: problems ? `Problems (${problems.length})` : 'Problems',
-                content: <ProblemsPanel diagnostics={problems} />,
-              },
-              {
-                id: 'symbols',
-                label: 'Symbols',
-                content: (
-                  <SymbolsPanel semantic={result?.semantic ?? null} missing={missingText(result)} />
-                ),
-              },
-            ]}
-          />
-        </div>
-      </main>
-    </div>
+      </TraceProvider>
+    </LanguageContext>
   );
-}
-
-/** Why a phase has nothing to show. */
-function missingText(result: CompileResult | null): string {
-  return result ? STOPPED_BY_ERRORS : NOT_COMPILED;
-}
-
-function phaseTabs(result: CompileResult | null): Tab<PhaseId>[] {
-  const status = phaseStatus(result);
-  const missing = missingText(result);
-
-  const tab = (id: PhaseId, label: string, about: string, content: ReactNode) => ({
-    id,
-    label,
-    status: status[id],
-    content: (
-      <PhasePanel about={about} missing={content ? null : missing}>
-        {content}
-      </PhasePanel>
-    ),
-  });
-
-  return [
-    tab(
-      'tokens',
-      'Tokens',
-      'Lexer code ko chhote tukron (tokens) mein torta hai aur har keyword ki asal spelling pehchanta hai.',
-      result && <TokensPanel tokens={result.lexed.tokens} />,
-    ),
-    tab(
-      'tree',
-      'Tree',
-      'Parser tokens ko grammar ke mutabiq ek darakht (tree) mein jorta hai. Ghalat statements is mein shamil nahi hote.',
-      result && <TreePanel program={result.parsed.program} />,
-    ),
-    tab(
-      'meaning',
-      'Meaning',
-      'Ye phase har expression ki type maloom karta hai aur dekhta hai ke code ka koi matlab banta hai.',
-      result?.semantic && (
-        <MeaningPanel
-          source={result.source}
-          program={result.parsed.program}
-          semantic={result.semantic}
-        />
-      ),
-    ),
-    tab(
-      'ir',
-      'IR',
-      'Yahan tree ek seedhi list ban jata hai. Har line sirf ek kaam karti hai, aur t1 jaise naam beech ke natije rakhte hain.',
-      result?.semantic && result.ir && (
-        <IRPanel ir={result.ir} symbols={result.semantic.symbols} />
-      ),
-    ),
-    tab(
-      'optimize',
-      'Optimize',
-      'Optimizer code ko behtar banata hai, lekin program ka output kabhi nahi badalta.',
-      result?.semantic && result.ir && result.optimized && (
-        <OptimizePanel
-          before={result.ir}
-          result={result.optimized}
-          symbols={result.semantic.symbols}
-        />
-      ),
-    ),
-    tab(
-      'code',
-      'Code',
-      'Aakhir mein IR se do cheezein banti hain: Jugnu VM ke liye bytecode, aur browser ke liye WebAssembly. Dono ka natija ek jaisa hota hai.',
-      result?.bytecode && (
-        <CodePanel bytecode={result.bytecode} wat={result.wasm?.wat ?? null} />
-      ),
-    ),
-  ];
 }

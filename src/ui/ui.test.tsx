@@ -1,6 +1,6 @@
-import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { textOf } from '../../tests/support/markup';
 import { compile } from '../compiler/index';
 import { App } from './App';
 import { CodePanel } from './code/CodePanel';
@@ -12,19 +12,10 @@ import { OutputPanel, type Run } from './output/OutputPanel';
 import { phaseStatus } from './phases/phaseStatus';
 import { ProblemsPanel } from './problems/ProblemsPanel';
 import { SymbolsPanel } from './symbols/SymbolsPanel';
+import { REMOVED_LINE, TRACED_SOURCE } from '../../tests/support/sampleTraces';
 import { TokensPanel } from './tokens/TokensPanel';
+import { TraceContext } from './trace/traceContext';
 import { TreePanel } from './tree/TreePanel';
-
-/** The text a panel shows, without its tags. */
-function textOf(element: ReactElement): string {
-  return renderToStaticMarkup(element)
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 const good = compile('bol(2 + 3);');
 if (!good.semantic || !good.ir || !good.optimized || !good.bytecode || !good.wasm) {
@@ -35,6 +26,23 @@ const { semantic, ir, optimized, bytecode, wasm } = good;
 describe('panels', () => {
   it('Tokens shows the typed spelling and the canonical keyword', () => {
     expect(textOf(<TokensPanel tokens={good.lexed.tokens} />)).toContain('bol bolo keyword 1 1');
+  });
+
+  it('Tokens draws only part of a very big program', () => {
+    const { lexed } = compile('bolo(1);\n'.repeat(1000));
+    const html = renderToStaticMarkup(<TokensPanel tokens={lexed.tokens} />);
+    expect(html.match(/<tr/g)).toHaveLength(501); // with the heading
+    expect(html).toContain('kul 5001');
+  });
+
+  it('Tokens marks the tokens of the traced item', () => {
+    const { lexed } = compile(TRACED_SOURCE);
+    const html = renderToStaticMarkup(
+      <TraceContext value={{ trace: REMOVED_LINE, select: () => undefined }}>
+        <TokensPanel tokens={lexed.tokens} />
+      </TraceContext>,
+    );
+    expect(html.match(/<tr aria-current="true">/g)).toHaveLength(5); // rakho x = 5 ;
   });
 
   it('Tree shows the nodes in order', () => {
@@ -143,6 +151,7 @@ it('the page starts with the sample program and nothing compiled', () => {
   expect(text).toContain('scene factorial(n: number): number');
   expect(text).toContain('Compile dabayein');
   expect(renderToStaticMarkup(<App />)).toContain('<option value="vm" selected="">');
+  expect(renderToStaticMarkup(<App />)).toContain('<option value="ur" selected="">');
 });
 
 describe('a program with functions and scopes', () => {

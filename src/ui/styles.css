@@ -7,6 +7,7 @@
   --text: light-dark(#22242b, #e9e7e1);
   --muted: light-dark(#5c5f69, #a9adba);
   --accent: light-dark(#8a5200, #ffc857);
+  --glow: light-dark(#ffe9b8, #4a3a12);
   --on-accent: light-dark(#ffffff, #1d1600);
   --error: light-dark(#b3261e, #ff9c94);
   --done: light-dark(#1c6b3a, #7fd99f);
@@ -71,11 +72,33 @@ select {
   cursor: pointer;
 }
 
-.backend {
+.choice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+button[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* The traced item, in every panel. The bar keeps it visible without colour. */
+[aria-current='true'] {
+  background: var(--glow);
+  box-shadow: -4px 0 0 var(--accent); /* outside, so it does not cover the text */
+}
+
+.parts {
+  position: sticky;
+  top: -0.75rem; /* the padding of the panel */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  background: var(--surface);
 }
 
 button.primary {
