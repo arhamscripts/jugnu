@@ -5,7 +5,7 @@ import { texts, useTexts } from '../language/language';
 import { LongList, type DrawnRow } from '../list/LongList';
 import { useTrace } from '../trace/traceContext';
 import './tree.css';
-import { nodeDetail, nodesAround, treeRows, type TreeRow } from './treeRows';
+import { nodeDetail, openedTo, treeRows, type TreeRow } from './treeRows';
 
 const TEXTS = texts({ label: 'Code ka darakht' }, { label: 'Syntax tree' });
 
@@ -27,9 +27,8 @@ export function TreePanel({ program }: { program: Program }) {
 
   if (view.program !== program || view.trace !== trace) {
     // Node ids mean something else in another program, so nothing stays closed there.
-    const closed = new Set(view.program === program ? view.closed : []);
-    if (trace) for (const id of nodesAround(program, trace.node)) closed.delete(id);
-    setView({ program, trace, closed });
+    const closed: ReadonlySet<NodeId> = view.program === program ? view.closed : new Set();
+    setView({ program, trace, closed: trace ? openedTo(program, closed, trace.node) : closed });
   }
   const rows = useMemo(() => treeRows(program, view.closed), [program, view.closed]);
 

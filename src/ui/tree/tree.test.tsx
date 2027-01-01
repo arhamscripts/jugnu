@@ -10,7 +10,7 @@ import { link } from '../../compiler/trace/link';
 import type { Trace } from '../../compiler/trace/types';
 import { TraceContext } from '../trace/traceContext';
 import { TreePanel } from './TreePanel';
-import { nodeDetail, nodesAround, treeRows } from './treeRows';
+import { nodeDetail, nodesAround, openedTo, treeRows } from './treeRows';
 
 const programOf = (source: string) => compile(source).parsed.program;
 const draw = (source: string, trace: Trace | null = null) =>
@@ -84,14 +84,22 @@ describe('treeRows', () => {
     expect(nodesAround(program, 9999)).toEqual([]);
   });
 
+  it('openedTo leaves the other nodes closed', () => {
+    const [block, literal] = [idOf('Block'), idOf('IntLit')];
+    const closed = new Set(allNodes(program).map(({ id }) => id));
+    expect([...closed].filter((id) => !openedTo(program, closed, literal).has(id)).sort()).toEqual(
+      nodesAround(program, literal).sort(),
+    );
+    expect(openedTo(program, new Set([block]), block)).toEqual(new Set([block]));
+  });
+
   it('opening the nodes around it makes every node of the SPEC samples visible', () => {
     const spec = readFileSync(new URL('../../../SPEC.md', import.meta.url), 'utf8');
     for (const { source } of extractSpecExamples(spec)) {
       const sample = programOf(source);
       const everything = new Set(allNodes(sample).map(({ id }) => id));
       for (const id of everything) {
-        const around = new Set(nodesAround(sample, id));
-        const closed = new Set([...everything].filter((other) => !around.has(other)));
+        const closed = openedTo(sample, everything, id);
         expect(treeRows(sample, closed).some(({ node }) => node.id === id)).toBe(true);
       }
     }

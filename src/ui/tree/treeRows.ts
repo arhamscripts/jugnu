@@ -38,6 +38,16 @@ export function nodesAround(program: Program, id: NodeId): NodeId[] {
   return find(program) ? path : [];
 }
 
+/** The closed nodes after opening everything around a node, so that the node can be seen. */
+export function openedTo(
+  program: Program,
+  closed: ReadonlySet<NodeId>,
+  id: NodeId,
+): ReadonlySet<NodeId> {
+  const around = new Set(nodesAround(program, id));
+  return new Set([...closed].filter((other) => !around.has(other)));
+}
+
 /** What the code says at this node, such as a name or a value. Null if the kind says it all. */
 export function nodeDetail(node: AstNode): string | null {
   switch (node.kind) {
