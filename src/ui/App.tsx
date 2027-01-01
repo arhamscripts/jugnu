@@ -73,9 +73,16 @@ export function App() {
       return;
     }
     const { bytecode, wasm } = compileSource() ?? {};
-    if (!bytecode || !wasm) return;
+    if (!bytecode) return;
+    if (backend === 'wasm' && !wasm) {
+      setRun({ status: 'vm-only', output: '', error: null });
+      setResultTab('output');
+      return;
+    }
     const job: Job =
-      backend === 'vm' ? { backend, program: bytecode } : { backend, program: wasm.program };
+      backend === 'wasm' && wasm
+        ? { backend, program: wasm.program }
+        : { backend: 'vm', program: bytecode };
     setRun({ status: 'running', output: '', error: null });
     setResultTab('output');
     const update = (change: (run: Run) => Run) => setRun((current) => current && change(current));
@@ -219,8 +226,8 @@ function phaseTabs(result: CompileResult | null): Tab<PhaseId>[] {
       'code',
       'Code',
       'Aakhir mein IR se do cheezein banti hain: Jugnu VM ke liye bytecode, aur browser ke liye WebAssembly. Dono ka natija ek jaisa hota hai.',
-      result?.bytecode && result.wasm && (
-        <CodePanel bytecode={result.bytecode} wat={result.wasm.wat} />
+      result?.bytecode && (
+        <CodePanel bytecode={result.bytecode} wat={result.wasm?.wat ?? null} />
       ),
     ),
   ];

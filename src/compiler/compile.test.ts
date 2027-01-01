@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { run } from '../../tests/support/run';
 import { compile } from './index';
 
 const opcodes = (result: ReturnType<typeof compile>) =>
@@ -68,5 +69,15 @@ describe('very large programs', () => {
     expect(result.diagnostics).toEqual([]);
     expect(result.ir?.functions[0].blocks.length).toBeGreaterThan(10_000);
     expect(result.bytecode).not.toBeNull();
+  });
+
+  it('a function too big for WebAssembly still gets bytecode, and no error', () => {
+    const many = (text: (i: number) => string) => Array.from({ length: 1001 }, (_, i) => text(i));
+    const source = `scene f(${many((i) => `p${i}: number`).join(', ')}) { bolo(p1000); }\nf(${many(String).join(', ')});`;
+    const result = compile(source);
+    expect(result.wasm).toBeNull();
+    expect(result.bytecode).not.toBeNull();
+    expect(result.diagnostics.filter(({ severity }) => severity === 'error')).toEqual([]);
+    expect(run(source, 'VM', true).output).toBe('1000\n');
   });
 });

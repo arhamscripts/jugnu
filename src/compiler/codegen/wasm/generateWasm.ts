@@ -55,17 +55,22 @@ const TO_TEXT: Readonly<Record<BaseType, string>> = {
   yesno: 'host.yesnoToText',
 };
 
-/** Turns the IR into a WebAssembly module, as a binary to run and as WAT to read. */
+/**
+ * Turns the IR into a WebAssembly module, as a binary to run and as WAT to read. Returns null
+ * for a program that is too big for WebAssembly, which then runs only on the VM.
+ */
 export function generateWasm(
   ir: IRProgram,
   symbols: readonly SymbolInfo[],
   spans: ReadonlyMap<NodeId, Span>,
-): { program: WasmProgram; wat: WatLine[] } {
+): { program: WasmProgram; wat: WatLine[] } | null {
   const texts = new Map<string, number>(); // literal to its handle
   const functions = ir.functions.map((fn) => new FunctionGenerator(fn, symbols, texts).generate());
   const module = withWhatItNeeds(functions);
+  const binary = encodeModule(module);
+  if (!binary) return null;
   return {
-    program: { binary: encodeModule(module), texts: [...texts.keys()], blame: findBlame(ir, spans) },
+    program: { binary, texts: [...texts.keys()], blame: findBlame(ir, spans) },
     wat: formatModule(module),
   };
 }

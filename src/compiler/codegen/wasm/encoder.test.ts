@@ -12,7 +12,7 @@ describe('ByteWriter', () => {
     [128, [0x80, 0x01]],
     [624485, [0xe5, 0x8e, 0x26]],
   ])('writes %i as unsigned LEB128', (value, bytes) => {
-    expect(new ByteWriter().unsigned(value).bytes).toEqual(bytes);
+    expect([...new ByteWriter().unsigned(value).bytes]).toEqual(bytes);
   });
 
   it.each([
@@ -26,12 +26,12 @@ describe('ByteWriter', () => {
     [2147483647, [0xff, 0xff, 0xff, 0xff, 0x07]],
     [-2147483648, [0x80, 0x80, 0x80, 0x80, 0x78]],
   ])('writes %i as signed LEB128', (value, bytes) => {
-    expect(new ByteWriter().signed(value).bytes).toEqual(bytes);
+    expect([...new ByteWriter().signed(value).bytes]).toEqual(bytes);
   });
 
   it('writes decimals as 8 bytes, lowest first', () => {
-    expect(new ByteWriter().float64(1).bytes).toEqual([0, 0, 0, 0, 0, 0, 0xf0, 0x3f]);
-    expect(new ByteWriter().float64(-0).bytes).toEqual([0, 0, 0, 0, 0, 0, 0, 0x80]);
+    expect([...new ByteWriter().float64(1).bytes]).toEqual([0, 0, 0, 0, 0, 0, 0xf0, 0x3f]);
+    expect([...new ByteWriter().float64(-0).bytes]).toEqual([0, 0, 0, 0, 0, 0, 0, 0x80]);
   });
 
   it('can add a very large block', () => {
@@ -59,10 +59,17 @@ function moduleWith(code: WasmInstr[], locals: WasmModule['functions'][0]['local
   };
 }
 
+/** Encodes a module that is known to be small enough. */
+function encode(module: WasmModule): Uint8Array<ArrayBuffer> {
+  const binary = encodeModule(module);
+  if (!binary) throw new Error('The module should fit');
+  return binary;
+}
+
 function run(module: WasmModule): number[] {
   const printed: number[] = [];
   const host = { print: (value: number) => printed.push(value) };
-  const instance = new WebAssembly.Instance(new WebAssembly.Module(encodeModule(module)), { host });
+  const instance = new WebAssembly.Instance(new WebAssembly.Module(encode(module)), { host });
   (instance.exports.main as () => void)();
   return printed;
 }
@@ -75,7 +82,7 @@ describe('encodeModule', () => {
       { op: 'i32.add' },
       { op: 'call', fn: 'host.print' },
     ]);
-    expect(WebAssembly.validate(encodeModule(module))).toBe(true);
+    expect(WebAssembly.validate(encode(module))).toBe(true);
     expect(run(module)).toEqual([5]);
   });
 
@@ -125,6 +132,54 @@ describe('encodeModule', () => {
     expect(() => encodeModule(moduleWith([{ op: 'call', fn: 'nothing' }]))).toThrow('nothing');
     expect(() => encodeModule(moduleWith([{ op: 'br', label: 'B9' }]))).toThrow('B9');
   });
+});
+
+describe('the size limits of browsers', () => {
+  // The real engine must agree: it accepts a module at each limit and refuses one over it.
+  // So these tests also fail if the numbers in SPEC section 7.6 are wrong.
+  const withStart = (start: Partial<WasmModule['functions'][0]>): WasmModule => {
+    const module = moduleWith([]);
+    const [double, main] = module.functions;
+    return { ...module, functions: [double, { ...main, ...start }], exports: [] };
+  };
+  const names = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ name: `v${i}`, type: 'i32' as const }));
+  const blocks = (count: number): WasmModule =>
+    withStart({
+      code: [
+        { op: 'block', label: 'B', id: null },
+        { op: 'i32.const', value: 0, id: null },
+        { op: 'br_table', labels: Array.from({ length: count }, () => 'B'), id: null },
+        { op: 'end', id: null },
+      ],
+    });
+  const bytes = (count: number): WasmModule => {
+    // Pushing a decimal takes 9 bytes and dropping it 1, so few instructions make a big function.
+    const push = { op: 'f64.const', value: 1, id: null } as const;
+    const drop = { op: 'drop', id: null } as const;
+    const filler = { op: 'unreachable', id: null } as const;
+    const inside = count - 2; // one byte says that there are no locals, and one ends the function
+    const pairs = Array.from({ length: Math.floor(inside / 10) }, () => [push, drop]).flat();
+    const rest = Array.from({ length: inside % 10 }, () => filler);
+    return withStart({ code: [...pairs, ...rest] });
+  };
+
+  it.each([
+    ['basic blocks', 65_521, blocks],
+    ['locals', 50_000, (count: number) => withStart({ locals: names(count) })],
+    ['locals with parameters', 50_000, (count: number) => {
+      const all = names(count);
+      return withStart({ params: all.slice(0, 10), locals: all.slice(10) });
+    }],
+    ['parameters', 1_000, (count: number) => withStart({ params: names(count) })],
+    ['bytes', 7_654_321, bytes],
+  ])('%s: %i fit in one function, and one more does not', (_name, limit, make) => {
+    const fits = encodeModule(make(limit));
+    expect(fits && WebAssembly.validate(fits)).toBe(true);
+    expect(encodeModule(make(limit + 1))).toBeNull();
+    const forced = encodeModule(make(limit + 1), { checkSize: false });
+    expect(forced && WebAssembly.validate(forced)).toBe(false);
+  }, 30_000); // three modules of 7 MB take a few seconds
 });
 
 describe('formatModule', () => {

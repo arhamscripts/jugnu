@@ -19,9 +19,11 @@ type Backend = 'VM' | 'WebAssembly';
 export function run(source: string, backend: Backend, optimize: boolean): RunResult {
   const { bytecode, wasm, diagnostics } = compile(source, { optimize });
   const errors = diagnostics.filter(({ severity }) => severity === 'error').map(codeAndLine);
-  if (!bytecode || !wasm) return { output: '', errors };
+  if (!bytecode) return { output: '', errors };
+  if (backend === 'WebAssembly' && !wasm) throw new Error('Too big for WebAssembly');
 
-  const { output, error } = backend === 'VM' ? runVm(bytecode) : runInWasm(wasm.program);
+  const { output, error } =
+    backend === 'WebAssembly' && wasm ? runInWasm(wasm.program) : runVm(bytecode);
   return { output, errors: error ? [codeAndLine(error)] : [] };
 }
 

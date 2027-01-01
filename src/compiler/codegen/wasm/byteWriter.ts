@@ -1,9 +1,20 @@
 /** Collects bytes in the number formats that WebAssembly uses. */
 export class ByteWriter {
-  readonly bytes: number[] = [];
+  // A typed array that doubles when it is full. Copying a section is then one fast step.
+  private buffer = new Uint8Array(64);
+  private length = 0;
+
+  get bytes(): Uint8Array<ArrayBuffer> {
+    return this.buffer.slice(0, this.length);
+  }
+
+  get size(): number {
+    return this.length;
+  }
 
   byte(...values: number[]): this {
-    this.bytes.push(...values);
+    let position = this.grow(values.length);
+    for (const value of values) this.buffer[position++] = value;
     return this;
   }
 
@@ -14,10 +25,10 @@ export class ByteWriter {
   unsigned(value: number): this {
     let rest = value;
     while (rest >= 0x80) {
-      this.bytes.push((rest & 0x7f) | 0x80);
+      this.byte((rest & 0x7f) | 0x80);
       rest >>>= 7;
     }
-    this.bytes.push(rest);
+    this.byte(rest);
     return this;
   }
 
@@ -29,32 +40,43 @@ export class ByteWriter {
       rest >>= 7; // keeps the sign, so a negative number ends as -1 and not 0
       const isNegative = (bits & 0x40) !== 0;
       if (rest === (isNegative ? -1 : 0)) {
-        this.bytes.push(bits);
+        this.byte(bits);
         return this;
       }
-      this.bytes.push(bits | 0x80);
+      this.byte(bits | 0x80);
     }
   }
 
   float64(value: number): this {
-    const view = new DataView(new ArrayBuffer(8));
-    view.setFloat64(0, value, true); // little-endian
-    for (let i = 0; i < 8; i++) this.bytes.push(view.getUint8(i));
+    const start = this.grow(8);
+    new DataView(this.buffer.buffer).setFloat64(start, value, true); // little-endian
     return this;
   }
 
   /** Names are ASCII, because both ours and Jugnu's identifiers are. */
   name(text: string): this {
     this.unsigned(text.length);
-    for (let i = 0; i < text.length; i++) this.bytes.push(text.charCodeAt(i));
+    for (let i = 0; i < text.length; i++) this.byte(text.charCodeAt(i));
     return this;
   }
 
   /** Adds another writer's bytes after their length, which is how WebAssembly marks sizes. */
   sized(content: ByteWriter): this {
-    this.unsigned(content.bytes.length);
-    // Not push(...bytes): a big program has more bytes than a call can have arguments.
-    for (const byte of content.bytes) this.bytes.push(byte);
+    this.unsigned(content.length);
+    const start = this.grow(content.length);
+    this.buffer.set(content.buffer.subarray(0, content.length), start);
     return this;
+  }
+
+  /** Makes room for this many more bytes, and returns where they start. */
+  private grow(count: number): number {
+    const start = this.length;
+    this.length += count;
+    if (this.length > this.buffer.length) {
+      const bigger = new Uint8Array(Math.max(this.length, this.buffer.length * 2));
+      bigger.set(this.buffer);
+      this.buffer = bigger;
+    }
+    return start;
   }
 }

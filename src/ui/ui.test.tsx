@@ -63,6 +63,20 @@ describe('panels', () => {
     expect(text).toContain('i32.const 5 call $host.printNumber');
   });
 
+  it('Code shows the bytecode, and says so if the program runs only on the VM', () => {
+    const text = textOf(<CodePanel bytecode={bytecode} wat={null} />);
+    expect(text).toContain('PUSH 5 PRINT 1 RETURN');
+    expect(text).toContain('WebAssembly ke liye bohat bara hai');
+    expect(text).toContain('sirf VM par');
+  });
+
+  it('Output says to pick the VM if the program is too big for WebAssembly', () => {
+    const text = textOf(<OutputPanel run={{ status: 'vm-only', output: '', error: null }} />);
+    expect(text).toContain('sirf VM par');
+    expect(text).toContain('VM chunein');
+    expect(text).not.toContain('apni ghalti'); // it is not a crash
+  });
+
   it('Output tells apart a program that has not run, printed nothing, or is still running', () => {
     const ended: Run = { status: 'ended', output: '', error: null };
     expect(textOf(<OutputPanel run={null} />)).toContain('Run dabayein');

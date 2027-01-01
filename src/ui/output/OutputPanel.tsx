@@ -1,8 +1,11 @@
 import type { Diagnostic } from '../../compiler/shared/types';
+import { VM_ONLY } from '../vmOnly';
 import { Problem } from '../problems/Problem';
 
 export interface Run {
-  status: 'running' | 'ended' | 'crashed'; // crashed: Jugnu itself failed, not the program
+  // crashed: Jugnu itself failed, not the program
+  // vm-only: not started, because WebAssembly was chosen and the program is too big for it
+  status: 'running' | 'ended' | 'crashed' | 'vm-only';
   output: string;
   error: Diagnostic | null; // the runtime error that stopped the program
 }
@@ -21,6 +24,7 @@ export function OutputPanel({ run }: { run: Run | null }) {
       {status === 'crashed' && (
         <p>✕ Jugnu achanak ruk gaya. Ye aap ke code ki nahi, Jugnu ki apni ghalti hai.</p>
       )}
+      {status === 'vm-only' && <p>{VM_ONLY} Upar VM chunein, phir Run dabayein.</p>}
       {error && (
         <p>
           <Problem diagnostic={error} />

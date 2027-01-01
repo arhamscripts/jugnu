@@ -552,10 +552,12 @@ The VM exposes `step()`, which runs one instruction and returns the current inst
 - **Locals:** temps whose lifetimes do not overlap share a local. Every local uses part of the browser's own call stack, which must hold 1,000 nested calls.
 - **Checkpoints:** after every 1,000,000 block switches and calls, call an imported `checkpoint(nodeId)`. It sends the output so far and says where the program is, which is where E507 points.
 - **Integer division:** check for zero and for `-2147483648 / -1` first, because WebAssembly traps on both.
+- **Programs that run only on the VM:** browsers refuse a WebAssembly function that is too big. The limits for one function are 65,521 basic blocks, 50,000 locals including parameters, 1,000 parameters, and 7,654,321 bytes of code. Count after optimization. Check them while compiling. If a function passes one, generate no WebAssembly and no WAT. This is not an error in the program, so it has no error code: the program still runs on the VM. The Code panel says so, and so does the Output panel if the user picks WebAssembly and presses Run.
 
 ### 7.7 Limits shared by both backends
 
-- Call depth: 1,000, not counting `<main>`. The 1,001st nested call is E505. The WebAssembly backend counts it in a global. If a function has so many variables that the browser's own stack runs out first, that is also E505, at the last call.
+- Call depth: 1,000, not counting `<main>`. The 1,001st nested call is E505. The WebAssembly backend counts it in a global.
+- Early E505: on WebAssembly, every call also uses the browser's own call stack. If a function has many variables in use, that stack can run out before 1,000 nested calls. That is also E505, at the last call, although the message names the limit of 1,000. How many variables fit depends on the browser and the size of its stack, so the same program can work in one browser and not in another. Expect it from roughly 100 variables. The VM keeps its own frames, so it always reaches 1,000.
 - Array memory: 1,000,000 slots per run. Each array uses its length plus one.
 - Text: one text has at most 1,000,000 UTF-16 units. All texts made by joining or `text(x)` in one run have at most 50,000,000 units, where each costs its length plus 16. Literals cost nothing. Check both before creating the text. Passing either one is E509.
 - Printing: 10,000 lines and 1,000,000 UTF-16 units per run, counting the spaces and line ends that `bolo` adds. A `bolo` that would pass either limit prints nothing and is E508.

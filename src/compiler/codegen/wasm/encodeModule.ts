@@ -18,8 +18,29 @@ interface Names {
   globals: ReadonlyMap<string, number>;
 }
 
-/** Writes the binary format: a header, then sections in a fixed order. */
-export function encodeModule(module: WasmModule): Uint8Array<ArrayBuffer> {
+/** Browsers refuse a function that passes any of these (SPEC section 7.6). */
+const MAX_BLOCKS = 65_521;
+const MAX_LOCALS = 50_000; // with the parameters
+const MAX_PARAMS = 1_000;
+const MAX_BYTES = 7_654_321;
+
+function isTooBig({ params, locals, code }: WasmFunction, body: ByteWriter): boolean {
+  return (
+    params.length > MAX_PARAMS ||
+    params.length + locals.length > MAX_LOCALS ||
+    body.size > MAX_BYTES ||
+    code.some((instr) => instr.op === 'br_table' && instr.labels.length > MAX_BLOCKS)
+  );
+}
+
+/**
+ * Writes the binary format: a header, then sections in a fixed order. Returns null if browsers
+ * would refuse the module for its size. Checking here means that any refusal is a bug in Jugnu.
+ */
+export function encodeModule(
+  module: WasmModule,
+  { checkSize = true } = {},
+): Uint8Array<ArrayBuffer> | null {
   const { imports, memoryPages, globals, functions, exports } = module;
   // Imported functions are numbered first.
   const names: Names = {
@@ -29,6 +50,9 @@ export function encodeModule(module: WasmModule): Uint8Array<ArrayBuffer> {
     ]),
     globals: indexes(globals.map(({ name }) => name)),
   };
+
+  const bodies = functions.map((fn) => encodeBody(fn, names));
+  if (checkSize && functions.some((fn, i) => isTooBig(fn, bodies[i]))) return null;
 
   // Functions with the same shape share one entry in the type section.
   const typeKeys: string[] = [];
@@ -63,8 +87,8 @@ export function encodeModule(module: WasmModule): Uint8Array<ArrayBuffer> {
     w.name(name).byte(EXPORT_KINDS[kind])
       .unsigned(find(kind === 'function' ? names.functions : names.globals, item)),
   );
-  section(10, functions, (w, fn) => w.sized(encodeBody(fn, names)));
-  return Uint8Array.from(binary.bytes);
+  section(10, bodies, (w, body) => w.sized(body));
+  return binary.bytes;
 }
 
 function encodeBody(fn: WasmFunction, names: Names): ByteWriter {

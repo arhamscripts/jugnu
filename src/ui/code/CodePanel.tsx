@@ -1,9 +1,10 @@
 import { formatBytecode, type BytecodeProgram } from '../../compiler/codegen/vm/bytecode';
 import type { WatLine } from '../../compiler/codegen/wasm/formatModule';
+import { VM_ONLY } from '../vmOnly';
 
 interface Props {
   bytecode: BytecodeProgram;
-  wat: WatLine[];
+  wat: WatLine[] | null; // null if the program is too big for WebAssembly
 }
 
 export function CodePanel({ bytecode, wat }: Props) {
@@ -29,9 +30,13 @@ export function CodePanel({ bytecode, wat }: Props) {
       </section>
       <section>
         <h2>WebAssembly (WAT)</h2>
-        <pre>
-          <code>{wat.map(({ text }) => text).join('\n')}</code>
-        </pre>
+        {wat ? (
+          <pre>
+            <code>{wat.map(({ text }) => text).join('\n')}</code>
+          </pre>
+        ) : (
+          <p>{VM_ONLY}</p>
+        )}
       </section>
     </div>
   );

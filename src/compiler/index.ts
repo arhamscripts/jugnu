@@ -23,7 +23,7 @@ export interface CompileResult {
   ir: IRProgram | null;
   optimized: OptimizeResult | null;
   bytecode: BytecodeProgram | null;
-  wasm: { program: WasmProgram; wat: WatLine[] } | null;
+  wasm: { program: WasmProgram; wat: WatLine[] } | null; // also null if it runs only on the VM
   diagnostics: Diagnostic[]; // from all phases, in source order
 }
 
