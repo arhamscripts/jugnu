@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildIR } from '../ir/buildIR';
+import { buildSource } from '../../../tests/support/phases';
 import { formatFunction } from '../ir/format';
-import { lex } from '../lexer/lexer';
-import { parse } from '../parser/parser';
-import { analyze } from '../semantic/analyze';
 import { optimize } from './optimize';
 
-function irFor(source: string) {
-  const { program } = parse(lex(source).tokens);
-  return buildIR(program, analyze(program));
-}
-
+const irFor = (source: string) => buildSource(source).ir;
 const optimizedText = (source: string) => formatFunction(optimize(irFor(source)).ir.functions[0]);
 
 describe('constant folding', () => {
@@ -42,6 +35,10 @@ describe('constant folding', () => {
 
   it('wraps at 32 bits like the running program', () => {
     expect(optimizedText('bolo(2147483647 + 1);')[0]).toBe('t1 = -2147483648');
+  });
+
+  it('does not touch decimals or text, which add differently', () => {
+    expect(optimize(irFor('bolo(1.5 + 2.5, "a" + "b");')).steps).toEqual([]);
   });
 
   it('leaves an addition alone when one side is not a constant', () => {

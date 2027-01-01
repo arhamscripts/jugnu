@@ -3,6 +3,7 @@ import { generateBytecode } from './codegen/vm/generateBytecode';
 import { buildIR } from './ir/buildIR';
 import { lex, type LexResult } from './lexer/lexer';
 import { optimize, type OptimizeResult } from './optimizer/optimize';
+import { allNodes } from './parser/childNodes';
 import { parse } from './parser/parser';
 import { analyze } from './semantic/analyze';
 import type { Diagnostic, IRProgram, ParseResult, SemanticResult } from './shared/types';
@@ -39,7 +40,8 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   const ir = semantic && !hasErrors ? buildIR(parsed.program, semantic) : null;
   const optimized = ir && (options.optimize ?? true) ? optimize(ir) : null;
   const finalIR = optimized?.ir ?? ir;
-  const bytecode = finalIR && generateBytecode(finalIR);
+  const spans = new Map(allNodes(parsed.program).map((node) => [node.id, node.span]));
+  const bytecode = finalIR && generateBytecode(finalIR, spans);
 
   return { source, lexed, parsed, semantic, ir, optimized, bytecode, diagnostics };
 }

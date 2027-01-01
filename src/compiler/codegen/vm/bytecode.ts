@@ -1,14 +1,22 @@
-import type { Value } from '../../../runtime/value';
-import type { SymbolId } from '../../shared/types';
+import { formatValue, type Value } from '../../../runtime/value';
+import type { Span, SymbolId } from '../../shared/types';
+
+/** Instructions that work only on the stack, so they need nothing but their name. */
+export type SimpleOp =
+  | 'ADD_I' | 'SUB_I' | 'MUL_I' | 'DIV_I' | 'MOD_I' | 'NEG_I'
+  | 'ADD_F' | 'SUB_F' | 'MUL_F' | 'DIV_F' | 'NEG_F'
+  | 'CONCAT'
+  | 'EQ' | 'NE' | 'LT' | 'LE' | 'GT' | 'GE' | 'NOT'
+  | 'TO_I' | 'TO_F' | 'TO_S'
+  | 'RETURN';
 
 /** One VM instruction. `id` is the IR instruction it came from, which click-to-trace follows. */
 export type BytecodeInstr = { id: number } & (
+  | { op: SimpleOp }
   | { op: 'PUSH'; value: Value }
   | { op: 'LOAD'; slot: number }
   | { op: 'STORE'; slot: number }
-  | { op: 'ADD_I' }
   | { op: 'PRINT'; count: number }
-  | { op: 'RETURN' }
 );
 
 export interface BytecodeFunction {
@@ -20,19 +28,15 @@ export interface BytecodeFunction {
 
 export interface BytecodeProgram {
   functions: BytecodeFunction[]; // functions[0] is <main>
+  blame: ReadonlyMap<number, Span>; // instruction id to the source a runtime error points at
 }
 
 export function formatBytecode(instr: BytecodeInstr): string {
-  switch (instr.op) {
-    case 'PUSH':
-      return `PUSH ${String(instr.value.value)}`;
-    case 'LOAD':
-    case 'STORE':
-      return `${instr.op} ${instr.slot}`;
-    case 'PRINT':
-      return `PRINT ${instr.count}`;
-    case 'ADD_I':
-    case 'RETURN':
-      return instr.op;
+  if ('value' in instr) {
+    const text = formatValue(instr.value);
+    return `PUSH ${instr.value.type === 'text' ? JSON.stringify(text) : text}`;
   }
+  if ('slot' in instr) return `${instr.op} ${instr.slot}`;
+  if ('count' in instr) return `${instr.op} ${instr.count}`;
+  return instr.op;
 }

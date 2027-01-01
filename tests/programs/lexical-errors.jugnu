@@ -1,0 +1,6 @@
+bolo("abc);
+bolo(12abc);
+bolo("a\q");
+bolo(99999999999);
+bolo(5);
+/* khula

@@ -1,0 +1,2 @@
+bolo(number(2.9), number(-2.9), number(7));
+bolo(decimal(7), decimal(2.5));

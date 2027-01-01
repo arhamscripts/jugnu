@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { lex } from '../lexer/lexer';
+import { buildSource as build } from '../../../tests/support/phases';
 import { childNodes } from '../parser/childNodes';
-import { parse } from '../parser/parser';
-import { analyze } from '../semantic/analyze';
-import { buildIR } from './buildIR';
 import { formatFunction, formatInstr } from './format';
-
-function build(source: string) {
-  const { program } = parse(lex(source).tokens);
-  return { program, ir: buildIR(program, analyze(program)) };
-}
 
 const formatSource = (source: string) => build(source).ir.functions.map(formatFunction);
 
@@ -63,4 +55,24 @@ it('formatInstr throws for an instruction that is not built yet', () => {
   expect(() => formatInstr({ id: 1, origins: [1], op: 'length', dest: list, array: list })).toThrow(
     'length is not supported yet',
   );
+});
+
+describe('types in the IR', () => {
+  it('turns an automatic conversion into a cast', () => {
+    expect(formatSource('bolo(1 + 2.5);')).toEqual([
+      ['t1 = decimal(1)', 't2 = t1 + 2.5', 'print t2', 'return'],
+    ]);
+  });
+
+  it('writes each kind of constant the way Jugnu does', () => {
+    expect(formatSource('bolo(4.0, "a\\n", sahi, galat);')[0][0]).toBe('print 4.0, "a\\n", sahi, galat');
+  });
+
+  it('builds unary operators and casts', () => {
+    expect(formatSource('bolo(-5, nahi sahi, text(2));')[0].slice(0, 3)).toEqual([
+      't1 = -5',
+      't2 = nahi sahi',
+      't3 = text(2)',
+    ]);
+  });
 });

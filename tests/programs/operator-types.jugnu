@@ -1,0 +1,4 @@
+bolo(1 + "a");
+bolo(nahi 5);
+bolo(number("5"));
+bolo(-(sahi + 1));

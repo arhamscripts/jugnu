@@ -1,0 +1,4 @@
+bolo("a" + "b" + text(5), text(2.0), text(sahi));
+bolo("tab\there", "quote \"", "back\\slash");
+bolo("a" == "a", "a" != "a", sai == ghalat);
+bolo(nahi 1 == 2, 1 < 1.5, 2 >= 2.0, 3 == 3.0);

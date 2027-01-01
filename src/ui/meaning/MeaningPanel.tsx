@@ -1,5 +1,6 @@
-import { childNodes } from '../../compiler/parser/childNodes';
-import type { AstNode, Program, SemanticResult, Type } from '../../compiler/shared/types';
+import { allNodes } from '../../compiler/parser/childNodes';
+import { formatType } from '../../compiler/semantic/formatType';
+import type { Program, SemanticResult } from '../../compiler/shared/types';
 
 interface Props {
   source: string;
@@ -48,19 +49,4 @@ export function MeaningPanel({ source, program, semantic }: Props) {
       </ul>
     </>
   );
-}
-
-function allNodes(node: AstNode): AstNode[] {
-  return [node, ...childNodes(node).flatMap(allNodes)];
-}
-
-function formatType(type: Type): string {
-  switch (type.kind) {
-    case 'base':
-      return type.name;
-    case 'array':
-      return `${type.element}[]`;
-    case 'void':
-      return 'khali';
-  }
 }

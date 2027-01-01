@@ -3,7 +3,10 @@ import type {
   BytecodeInstr,
   BytecodeProgram,
 } from '../compiler/codegen/vm/bytecode';
-import { addInt32 } from './int32';
+import type { Diagnostic } from '../compiler/shared/types';
+import {
+  addInt32, divInt32, modInt32, mulInt32, negInt32, subInt32, truncateToInt32,
+} from './int32';
 import { formatValue, type Value } from './value';
 
 /** What the step view shows after an instruction has run. */
@@ -23,10 +26,11 @@ interface Frame {
 /** A stack machine: instructions take their inputs from the stack and put results back on it. */
 export class Vm {
   output = '';
+  error: Diagnostic | null = null; // the runtime error that stopped the program
   private readonly stack: Value[] = [];
   private readonly frames: Frame[] = [];
 
-  constructor(program: BytecodeProgram) {
+  constructor(private readonly program: BytecodeProgram) {
     const main = program.functions[0];
     this.frames.push({ fn: main, position: 0, slots: main.slotNames.map(() => null) });
   }
@@ -68,13 +72,92 @@ export class Vm {
       case 'STORE':
         frame.slots[instr.slot] = this.pop();
         return;
+
+      // The right operand was pushed last, so it comes off first.
       case 'ADD_I': {
-        // The right operand was pushed last, so it comes off first.
+        const right = this.popNumber();
+        return this.pushNumber(addInt32(this.popNumber(), right));
+      }
+      case 'SUB_I': {
+        const right = this.popNumber();
+        return this.pushNumber(subInt32(this.popNumber(), right));
+      }
+      case 'MUL_I': {
+        const right = this.popNumber();
+        return this.pushNumber(mulInt32(this.popNumber(), right));
+      }
+      case 'DIV_I':
+      case 'MOD_I': {
         const right = this.popNumber();
         const left = this.popNumber();
-        this.stack.push({ type: 'number', value: addInt32(left, right) });
+        if (right === 0) return this.fail(instr, 'E501');
+        return this.pushNumber(instr.op === 'DIV_I' ? divInt32(left, right) : modInt32(left, right));
+      }
+      case 'NEG_I':
+        return this.pushNumber(negInt32(this.popNumber()));
+
+      case 'ADD_F': {
+        const right = this.popNumber();
+        return this.pushDecimal(this.popNumber() + right);
+      }
+      case 'SUB_F': {
+        const right = this.popNumber();
+        return this.pushDecimal(this.popNumber() - right);
+      }
+      case 'MUL_F': {
+        const right = this.popNumber();
+        return this.pushDecimal(this.popNumber() * right);
+      }
+      case 'DIV_F': {
+        const right = this.popNumber();
+        return this.pushDecimal(this.popNumber() / right);
+      }
+      case 'NEG_F':
+        return this.pushDecimal(-this.popNumber());
+
+      case 'CONCAT': {
+        const right = this.popText();
+        this.stack.push({ type: 'text', value: this.popText() + right });
         return;
       }
+
+      case 'EQ':
+      case 'NE': {
+        const isEqual = this.pop().value === this.pop().value;
+        return this.pushYesno(isEqual === (instr.op === 'EQ'));
+      }
+      case 'LT': {
+        const right = this.popNumber();
+        return this.pushYesno(this.popNumber() < right);
+      }
+      case 'LE': {
+        const right = this.popNumber();
+        return this.pushYesno(this.popNumber() <= right);
+      }
+      case 'GT': {
+        const right = this.popNumber();
+        return this.pushYesno(this.popNumber() > right);
+      }
+      case 'GE': {
+        const right = this.popNumber();
+        return this.pushYesno(this.popNumber() >= right);
+      }
+      case 'NOT':
+        return this.pushYesno(!this.popYesno());
+
+      case 'TO_I': {
+        const value = this.pop();
+        if (typeof value.value !== 'number') throw new Error('Compiler bug: TO_I needs a number');
+        const whole = truncateToInt32(value.value);
+        if (whole === null) return this.fail(instr, 'E504', { value: formatValue(value) });
+        return this.pushNumber(whole);
+      }
+      case 'TO_F':
+        return this.pushDecimal(this.popNumber());
+      case 'TO_S':
+        this.stack.push({ type: 'text', value: formatValue(this.pop()) });
+        return;
+
       case 'PRINT': {
         const values = Array.from({ length: instr.count }, () => this.pop()).reverse();
         this.output += `${values.map(formatValue).join(' ')}\n`;
@@ -86,6 +169,26 @@ export class Vm {
     }
   }
 
+  /** Stops the program with a runtime error, which is the user's mistake and not ours. */
+  private fail(instr: BytecodeInstr, code: string, args: Record<string, string> = {}): void {
+    const span = this.program.blame.get(instr.id);
+    if (!span) throw new Error(`Compiler bug: instruction ${instr.id} has no source position`);
+    this.error = { code, severity: 'error', phase: 'runtime', span, args };
+    this.frames.length = 0;
+  }
+
+  private pushNumber(value: number): void {
+    this.stack.push({ type: 'number', value });
+  }
+
+  private pushDecimal(value: number): void {
+    this.stack.push({ type: 'decimal', value });
+  }
+
+  private pushYesno(value: boolean): void {
+    this.stack.push({ type: 'yesno', value });
+  }
+
   private pop(): Value {
     const value = this.stack.pop();
     if (!value) throw new Error('Compiler bug: took a value from an empty stack');
@@ -95,6 +198,18 @@ export class Vm {
   private popNumber(): number {
     const { value } = this.pop();
     if (typeof value !== 'number') throw new Error('Compiler bug: expected a number on the stack');
+    return value;
+  }
+
+  private popText(): string {
+    const { value } = this.pop();
+    if (typeof value !== 'string') throw new Error('Compiler bug: expected text on the stack');
+    return value;
+  }
+
+  private popYesno(): boolean {
+    const { value } = this.pop();
+    if (typeof value !== 'boolean') throw new Error('Compiler bug: expected yesno on the stack');
     return value;
   }
 }

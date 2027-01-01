@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { BytecodeInstr, BytecodeProgram } from '../compiler/codegen/vm/bytecode';
-import { formatValue, type Value } from './value';
+import type { Value } from './value';
 import { Vm } from './vm';
 
 const number = (value: number): Value => ({ type: 'number', value });
 
+const span = { start: 0, end: 1, line: 4, column: 1 };
+
 function program(...code: BytecodeInstr[]): BytecodeProgram {
-  return { functions: [{ symbolId: null, name: '<main>', slotNames: ['t1'], code }] };
+  return {
+    functions: [{ symbolId: null, name: '<main>', slotNames: ['t1'], code }],
+    blame: new Map(code.map((instr) => [instr.id, span])),
+  };
 }
 
 const addAndPrint = program(
@@ -67,7 +72,24 @@ describe('step', () => {
   });
 });
 
-it('formatValue throws for a type that is not built yet', () => {
-  expect(formatValue(number(-7))).toBe('-7');
-  expect(() => formatValue({ type: 'decimal', value: 4 })).toThrow('not supported yet');
+describe('runtime errors', () => {
+  it('stops the program, keeps its output and says where it happened', () => {
+    const vm = new Vm(
+      program(
+        { id: 1, op: 'PUSH', value: number(1) },
+        { id: 1, op: 'PRINT', count: 1 },
+        { id: 2, op: 'PUSH', value: number(1) },
+        { id: 2, op: 'PUSH', value: number(0) },
+        { id: 2, op: 'DIV_I' },
+        { id: 3, op: 'PUSH', value: number(2) },
+        { id: 3, op: 'PRINT', count: 1 },
+      ),
+    );
+    vm.run();
+    expect(vm.output).toBe('1\n');
+    expect(vm.error).toEqual({
+      code: 'E501', severity: 'error', phase: 'runtime', span, args: {},
+    });
+    expect(vm.step()).toMatchObject({ current: null, frames: [] });
+  });
 });

@@ -1,23 +1,34 @@
-import { notBuiltYet } from '../compiler/shared/bug';
 import type { BaseType } from '../compiler/shared/types';
 
 /**
  * A value in a running program. It carries its Jugnu type because JavaScript stores the
  * `number` 4 and the `decimal` 4.0 the same way, but they print differently.
  */
-export interface Value {
-  type: BaseType;
-  value: number | string | boolean;
+export type Value =
+  | { type: 'number' | 'decimal'; value: number }
+  | { type: 'text'; value: string }
+  | { type: 'yesno'; value: boolean };
+
+/** Joins a type and a value that are stored separately, as they are in the IR. */
+export function makeValue(type: BaseType, value: number | string | boolean): Value {
+  if ((type === 'number' || type === 'decimal') && typeof value === 'number') return { type, value };
+  if (type === 'text' && typeof value === 'string') return { type, value };
+  if (type === 'yesno' && typeof value === 'boolean') return { type, value };
+  throw new Error(`Compiler bug: ${typeof value} is not a ${type}`);
 }
 
 /** The one place that turns a value into text, so both backends print the same (SPEC 5.7). */
-export function formatValue({ type, value }: Value): string {
-  switch (type) {
+export function formatValue(value: Value): string {
+  switch (value.type) {
     case 'number':
-      return String(value);
-    case 'decimal':
+      return String(value.value);
+    case 'decimal': {
+      const text = String(value.value);
+      return /^-?\d+$/.test(text) ? `${text}.0` : text;
+    }
     case 'text':
+      return value.value;
     case 'yesno':
-      return notBuiltYet(`printing ${type}`);
+      return value.value ? 'sahi' : 'galat';
   }
 }

@@ -1,10 +1,53 @@
+import { makeValue } from '../../../runtime/value';
 import { notBuiltYet } from '../../shared/bug';
-import type { Dest, Instr, IRFunction, IRProgram, Operand, Terminator } from '../../shared/types';
-import type { BytecodeFunction, BytecodeInstr, BytecodeProgram } from './bytecode';
+import type {
+  BaseType,
+  Dest,
+  Instr,
+  IRFunction,
+  IRProgram,
+  NodeId,
+  Operand,
+  Span,
+  Terminator,
+  Type,
+} from '../../shared/types';
+import type { BytecodeFunction, BytecodeInstr, BytecodeProgram, SimpleOp } from './bytecode';
+
+const NUMBER_OPS: ReadonlyMap<string, SimpleOp> = new Map([
+  ['+', 'ADD_I'], ['-', 'SUB_I'], ['*', 'MUL_I'], ['/', 'DIV_I'], ['%', 'MOD_I'],
+]);
+const DECIMAL_OPS: ReadonlyMap<string, SimpleOp> = new Map([
+  ['+', 'ADD_F'], ['-', 'SUB_F'], ['*', 'MUL_F'], ['/', 'DIV_F'],
+]);
+const COMPARE_OPS: ReadonlyMap<string, SimpleOp> = new Map([
+  ['==', 'EQ'], ['!=', 'NE'], ['<', 'LT'], ['<=', 'LE'], ['>', 'GT'], ['>=', 'GE'],
+]);
+const CAST_OPS: Readonly<Partial<Record<BaseType, SimpleOp>>> = {
+  number: 'TO_I',
+  decimal: 'TO_F',
+  text: 'TO_S',
+};
 
 /** Turns three-address code into instructions for the stack machine. */
-export function generateBytecode(ir: IRProgram): BytecodeProgram {
-  return { functions: ir.functions.map(generateFunction) };
+export function generateBytecode(
+  ir: IRProgram,
+  spans: ReadonlyMap<NodeId, Span>,
+): BytecodeProgram {
+  return { functions: ir.functions.map(generateFunction), blame: findBlame(ir, spans) };
+}
+
+/** SPEC section 7.3: `origins[0]` is the node blamed for a runtime error. */
+function findBlame(ir: IRProgram, spans: ReadonlyMap<NodeId, Span>): Map<number, Span> {
+  const blame = new Map<number, Span>();
+  for (const block of ir.functions.flatMap((fn) => fn.blocks)) {
+    for (const { id, origins } of [...block.instrs, block.terminator]) {
+      const span = spans.get(origins[0]);
+      if (!span) throw new Error(`Compiler bug: instruction ${id} has no origin`);
+      blame.set(id, span);
+    }
+  }
+  return blame;
 }
 
 function generateFunction(fn: IRFunction): BytecodeFunction {
@@ -21,25 +64,43 @@ function generateFunction(fn: IRFunction): BytecodeFunction {
 
   function push(id: number, operand: Operand): void {
     if (operand.kind === 'const') {
-      const { type, value } = operand;
-      code.push({ id, op: 'PUSH', value: { type, value } });
+      code.push({ id, op: 'PUSH', value: makeValue(operand.type, operand.value) });
     } else {
       code.push({ id, op: 'LOAD', slot: slotFor(operand) });
     }
+  }
+
+  function store(id: number, dest: Dest): void {
+    code.push({ id, op: 'STORE', slot: slotFor(dest) });
   }
 
   function generateInstr(instr: Instr | Terminator): void {
     const { id } = instr;
     switch (instr.op) {
       case 'binary':
-        if (instr.operator !== '+') return notBuiltYet(`operator ${instr.operator}`);
         push(id, instr.left);
         push(id, instr.right);
-        code.push({ id, op: 'ADD_I' }, { id, op: 'STORE', slot: slotFor(instr.dest) });
+        code.push({ id, op: binaryOp(instr.operator, baseTypeOf(instr.left)) });
+        store(id, instr.dest);
         return;
+      case 'unary': {
+        push(id, instr.value);
+        const negate = baseTypeOf(instr.value) === 'decimal' ? 'NEG_F' : 'NEG_I';
+        code.push({ id, op: instr.operator === 'not' ? 'NOT' : negate });
+        store(id, instr.dest);
+        return;
+      }
+      case 'cast': {
+        const op = CAST_OPS[instr.to];
+        if (!op) throw new Error(`Compiler bug: cannot convert to ${instr.to}`);
+        push(id, instr.value);
+        code.push({ id, op });
+        store(id, instr.dest);
+        return;
+      }
       case 'copy':
         push(id, instr.value);
-        code.push({ id, op: 'STORE', slot: slotFor(instr.dest) });
+        store(id, instr.dest);
         return;
       case 'print':
         for (const arg of instr.args) push(id, arg);
@@ -49,8 +110,6 @@ function generateFunction(fn: IRFunction): BytecodeFunction {
         if (instr.value) return notBuiltYet('returning a value');
         code.push({ id, op: 'RETURN' });
         return;
-      case 'unary':
-      case 'cast':
       case 'call':
       case 'newArray':
       case 'fillArray':
@@ -68,4 +127,20 @@ function generateFunction(fn: IRFunction): BytecodeFunction {
     generateInstr(block.terminator);
   }
   return { symbolId: fn.symbolId, name: fn.name, slotNames, code };
+}
+
+/** One Jugnu operator can need different machine instructions, so the operand type decides. */
+function binaryOp(operator: string, operands: BaseType): SimpleOp {
+  const arithmetic = operands === 'decimal' ? DECIMAL_OPS : NUMBER_OPS;
+  const isJoin = operands === 'text' && operator === '+';
+  const op = isJoin ? 'CONCAT' : (COMPARE_OPS.get(operator) ?? arithmetic.get(operator));
+  if (!op) throw new Error(`Compiler bug: no instruction for ${operator} on ${operands}`);
+  return op;
+}
+
+function baseTypeOf(operand: Operand): BaseType {
+  const type: Type =
+    operand.kind === 'const' ? { kind: 'base', name: operand.type } : operand.type;
+  if (type.kind !== 'base') throw new Error('Compiler bug: an operator was used on an array');
+  return type.name;
 }

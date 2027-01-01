@@ -1,3 +1,4 @@
+import { formatValue, makeValue } from '../../runtime/value';
 import { notBuiltYet } from '../shared/bug';
 import type { Instr, IRFunction, Operand, Terminator } from '../shared/types';
 
@@ -8,14 +9,18 @@ export function formatInstr(instr: Instr | Terminator): string {
       const { dest, left, operator, right } = instr;
       return `${formatOperand(dest)} = ${formatOperand(left)} ${operator} ${formatOperand(right)}`;
     }
+    case 'unary': {
+      const operator = instr.operator === 'neg' ? '-' : 'nahi ';
+      return `${formatOperand(instr.dest)} = ${operator}${formatOperand(instr.value)}`;
+    }
     case 'copy':
       return `${formatOperand(instr.dest)} = ${formatOperand(instr.value)}`;
+    case 'cast':
+      return `${formatOperand(instr.dest)} = ${instr.to}(${formatOperand(instr.value)})`;
     case 'print':
-      return `print ${instr.args.map(formatOperand).join(', ')}`;
+      return `print ${formatList(instr.args)}`;
     case 'return':
       return instr.value ? `return ${formatOperand(instr.value)}` : 'return';
-    case 'unary':
-    case 'cast':
     case 'call':
     case 'newArray':
     case 'fillArray':
@@ -34,11 +39,18 @@ export function formatFunction(fn: IRFunction): string[] {
 
 function formatOperand(operand: Operand): string {
   switch (operand.kind) {
-    case 'const':
-      return String(operand.value);
+    case 'const': {
+      const text = formatValue(makeValue(operand.type, operand.value));
+      // Quotes show where text starts and ends, and tell "5" apart from 5.
+      return operand.type === 'text' ? JSON.stringify(text) : text;
+    }
     case 'temp':
       return `t${operand.id}`;
     case 'var':
       return operand.name;
   }
+}
+
+function formatList(operands: Operand[]): string {
+  return operands.map(formatOperand).join(', ');
 }
