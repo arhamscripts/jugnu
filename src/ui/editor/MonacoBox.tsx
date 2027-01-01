@@ -2,9 +2,9 @@ import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef
 import type { Ref } from 'react';
 import type { Diagnostic } from '../../compiler/shared/types';
 import { texts, useLanguage, useTexts } from '../language/language';
+import { useTheme } from '../theme/theme';
 import { useTrace } from '../trace/traceContext';
 import type { CodeEditor, Cursor, openMonaco } from './openMonaco';
-import { useIsDark } from './useIsDark';
 
 interface Props {
   open: typeof openMonaco;
@@ -23,7 +23,7 @@ export function MonacoBox({ open, source, onEdit, problems, cursor, onFail, ref 
   const { label } = useTexts(TEXTS);
   const language = useLanguage();
   const { trace, select } = useTrace();
-  const isDark = useIsDark();
+  const isDark = useTheme() === 'dark';
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<CodeEditor>(null);
 

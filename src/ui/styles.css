@@ -1,6 +1,6 @@
-/* Follows the system theme. The theme switch arrives with the full top bar. */
+/* light-dark() takes its first colour in a light page and its second in a dark one. */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --background: light-dark(#faf8f3, #14161c);
   --surface: light-dark(#ffffff, #1d2029);
   --border: light-dark(#c9c4b8, #3b4050);
@@ -14,6 +14,10 @@
   font-family: system-ui, sans-serif;
   background: var(--background);
   color: var(--text);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
 }
 
 * {
@@ -41,6 +45,9 @@ header {
 }
 
 h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0;
   font-size: 1.5rem;
 }
@@ -238,16 +245,6 @@ td {
   padding: 0.3rem 1rem 0.3rem 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
-}
-
-.tree ul {
-  border-left: 1px solid var(--border);
-}
-
-.tree,
-.tree ul {
-  padding-left: 1.25rem;
-  line-height: 1.8;
 }
 
 .side-by-side {

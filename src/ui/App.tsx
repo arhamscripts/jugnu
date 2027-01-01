@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../compiler/diagnostics/catalog';
 import type { CompileResult } from '../compiler/index';
 import type { Backend, Job } from '../worker/execute';
@@ -6,6 +6,7 @@ import { runProgram } from '../worker/runProgram';
 import { compileSafely } from './compileSafely';
 import { Editor } from './editor/Editor';
 import { LanguageContext, texts } from './language/language';
+import { Logo } from './Logo';
 import { OutputPanel, type Run } from './output/OutputPanel';
 import type { PhaseId } from './phases/phaseStatus';
 import { missingText, phaseTabs } from './phases/phaseTabs';
@@ -13,6 +14,7 @@ import { ProblemsPanel } from './problems/ProblemsPanel';
 import { SymbolsPanel } from './symbols/SymbolsPanel';
 import { StepPanel } from './step/StepPanel';
 import { Tabs } from './tabs/Tabs';
+import { savedTheme, saveTheme, ThemeContext, type Theme } from './theme/theme';
 import { TraceBar } from './trace/TraceBar';
 import { TraceProvider } from './trace/TraceProvider';
 
@@ -34,8 +36,15 @@ const TEXTS = texts(
     language: 'Zaban',
     phases: 'Compiler ke phases',
     results: 'Natije',
+    theme: 'Rang',
   },
-  { backend: 'Run on', language: 'Language', phases: 'Compiler phases', results: 'Results' },
+  {
+    backend: 'Run on',
+    language: 'Language',
+    phases: 'Compiler phases',
+    results: 'Results',
+    theme: 'Theme',
+  },
 );
 
 export function App() {
@@ -44,6 +53,7 @@ export function App() {
   const [run, setRun] = useState<Run | null>(null);
   const [language, setLanguage] = useState<Language>('ur');
   const t = TEXTS[language];
+  const [theme, setTheme] = useState(() => savedTheme(() => window.localStorage));
   const [backend, setBackend] = useState<Backend>('vm');
   const [phase, setPhase] = useState<PhaseId>('tokens');
   const [resultTab, setResultTab] = useState<ResultTab>('output');
@@ -55,11 +65,20 @@ export function App() {
     stopProgram.current?.();
     stopProgram.current = null;
   }
+  // Before the page is painted, or a light page would first be dark for a moment.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
   useEffect(() => stop, []); // a program must not outlive the page that shows it
   useEffect(() => {
     // Tells screen readers and translators which language the page is in.
     document.documentElement.lang = language === 'ur' ? 'ur-Latn' : 'en';
   }, [language]);
+
+  function changeTheme(newTheme: Theme) {
+    setTheme(newTheme);
+    saveTheme(newTheme, () => window.localStorage);
+  }
 
   function edit(newSource: string) {
     stop();
@@ -120,80 +139,91 @@ export function App() {
   );
 
   return (
-    <LanguageContext value={language}>
-      <TraceProvider result={result}>
-        <div className="app">
-          <header>
-            <h1>Jugnu</h1>
-            <button type="button" onClick={compileSource}>
-              Compile
-            </button>
-            <button type="button" className="primary" onClick={startOrStop}>
-              {isRunning ? 'Stop' : 'Run'}
-            </button>
-            <button type="button" onClick={openSteps}>
-              Step
-            </button>
-            <label className="choice">
-              {t.backend}
-              <select
-                value={backend}
-                disabled={isRunning}
-                onChange={(event) => setBackend(event.target.value as Backend)}
-              >
-                <option value="vm">VM</option>
-                <option value="wasm">WebAssembly</option>
-              </select>
-            </label>
-            <label className="choice">
-              {t.language}
-              <select
-                value={language}
-                onChange={(event) => setLanguage(event.target.value as Language)}
-              >
-                <option value="ur">Roman Urdu</option>
-                <option value="en">English</option>
-              </select>
-            </label>
-          </header>
-          <TraceBar source={source} />
-          <main>
-            <Editor source={source} onEdit={edit} problems={problems} />
-            <Tabs
-              label={t.phases}
-              tabs={phaseTabs(result, language)}
-              selected={phase}
-              onSelect={setPhase}
-            />
-            <div className="results">
+    <ThemeContext value={theme}>
+      <LanguageContext value={language}>
+        <TraceProvider result={result}>
+          <div className="app">
+            <header>
+              <h1>
+                <Logo /> Jugnu
+              </h1>
+              <button type="button" onClick={compileSource}>
+                Compile
+              </button>
+              <button type="button" className="primary" onClick={startOrStop}>
+                {isRunning ? 'Stop' : 'Run'}
+              </button>
+              <button type="button" onClick={openSteps}>
+                Step
+              </button>
+              <label className="choice">
+                {t.backend}
+                <select
+                  value={backend}
+                  disabled={isRunning}
+                  onChange={(event) => setBackend(event.target.value as Backend)}
+                >
+                  <option value="vm">VM</option>
+                  <option value="wasm">WebAssembly</option>
+                </select>
+              </label>
+              <label className="choice">
+                {t.language}
+                <select
+                  value={language}
+                  onChange={(event) => setLanguage(event.target.value as Language)}
+                >
+                  <option value="ur">Roman Urdu</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              <label className="choice">
+                {t.theme}
+                <select value={theme} onChange={(event) => changeTheme(event.target.value as Theme)}>
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                </select>
+              </label>
+            </header>
+            <TraceBar source={source} />
+            <main>
+              <Editor source={source} onEdit={edit} problems={problems} />
               <Tabs
-                label={t.results}
-                selected={resultTab}
-                onSelect={setResultTab}
-                tabs={[
-                  { id: 'output', label: 'Output', content: <OutputPanel run={run} /> },
-                  {
-                    id: 'problems',
-                    label: problems ? `Problems (${problems.length})` : 'Problems',
-                    content: <ProblemsPanel diagnostics={problems} />,
-                  },
-                  {
-                    id: 'symbols',
-                    label: 'Symbols',
-                    content: (
-                      <SymbolsPanel
-                        semantic={result?.semantic ?? null}
-                        missing={missingText(result, language)}
-                      />
-                    ),
-                  },
-                  { id: 'step', label: 'Steps', content: <StepPanel result={result} /> },
-                ]}
+                label={t.phases}
+                tabs={phaseTabs(result, language)}
+                selected={phase}
+                onSelect={setPhase}
               />
-            </div>
-          </main>
-        </div>
-      </TraceProvider>
-    </LanguageContext>
+              <div className="results">
+                <Tabs
+                  label={t.results}
+                  selected={resultTab}
+                  onSelect={setResultTab}
+                  tabs={[
+                    { id: 'output', label: 'Output', content: <OutputPanel run={run} /> },
+                    {
+                      id: 'problems',
+                      label: problems ? `Problems (${problems.length})` : 'Problems',
+                      content: <ProblemsPanel diagnostics={problems} />,
+                    },
+                    {
+                      id: 'symbols',
+                      label: 'Symbols',
+                      content: (
+                        <SymbolsPanel
+                          semantic={result?.semantic ?? null}
+                          missing={missingText(result, language)}
+                        />
+                      ),
+                    },
+                    { id: 'step', label: 'Steps', content: <StepPanel result={result} /> },
+                  ]}
+                />
+              </div>
+            </main>
+          </div>
+        </TraceProvider>
+      </LanguageContext>
+    </ThemeContext>
   );
 }
