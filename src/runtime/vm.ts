@@ -8,6 +8,7 @@ import {
   addInt32, divInt32, modInt32, mulInt32, negInt32, subInt32, truncateToInt32,
 } from './int32';
 import { DEFAULT_LIMITS, type Limits } from './limits';
+import { Printer } from './printer';
 import { TextBudget } from './textBudget';
 import { formatValue, type ArrayValue, type BaseValue, type Value } from './value';
 
@@ -27,16 +28,15 @@ interface Frame {
 
 /** A stack machine: instructions take their inputs from the stack and put results back on it. */
 export class Vm {
-  output = '';
   error: Diagnostic | null = null; // the runtime error that stopped the program
   private readonly stack: Value[] = [];
   private readonly frames: Frame[] = [];
 
   private readonly limits: Limits;
   private readonly texts: TextBudget;
+  private readonly printer: Printer;
   private steps = 0;
   private usedArraySlots = 0;
-  private printedLines = 0;
 
   constructor(
     private readonly program: BytecodeProgram,
@@ -44,7 +44,12 @@ export class Vm {
   ) {
     this.limits = { ...DEFAULT_LIMITS, ...limits };
     this.texts = new TextBudget(this.limits);
+    this.printer = new Printer(this.limits);
     this.enter(program.functions[0], []);
+  }
+
+  get output(): string {
+    return this.printer.output;
   }
 
   get isFinished(): boolean {
@@ -210,8 +215,11 @@ export class Vm {
       case 'LENGTH':
         return this.pushNumber(this.popArray().items.length);
 
-      case 'PRINT':
-        return this.print(instr, this.popManyBase(instr.count).map(formatValue));
+      case 'PRINT': {
+        const passed = this.printer.print(this.popManyBase(instr.count).map(formatValue));
+        if (passed) this.fail(instr, 'E508', passed);
+        return;
+      }
       case 'JUMP':
         frame.position = instr.target;
         return;
@@ -246,19 +254,6 @@ export class Vm {
     if (!span) throw new Error(`Compiler bug: instruction ${instr.id} has no source position`);
     this.error = { code, severity: 'error', phase: 'runtime', span, args };
     this.frames.length = 0;
-  }
-
-  private print(instr: BytecodeInstr, texts: string[]): void {
-    const { printedLines, printedUnits } = this.limits;
-    if (++this.printedLines > printedLines) {
-      return this.fail(instr, 'E508', { limit: String(printedLines), unit: '<lines>' });
-    }
-    // One more for each text: the space after it, or the line end after the last one.
-    const added = texts.reduce((total, text) => total + text.length + 1, 0);
-    if (this.output.length + added > printedUnits) {
-      return this.fail(instr, 'E508', { limit: String(printedUnits), unit: '<characters>' });
-    }
-    this.output += `${texts.join(' ')}\n`;
   }
 
   private failIndex(instr: BytecodeInstr, index: number, length: number): void {

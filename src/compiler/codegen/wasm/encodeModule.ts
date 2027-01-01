@@ -23,7 +23,10 @@ export function encodeModule(module: WasmModule): Uint8Array<ArrayBuffer> {
   const { imports, memoryPages, globals, functions, exports } = module;
   // Imported functions are numbered first.
   const names: Names = {
-    functions: indexes([...imports, ...functions].map(({ name }) => name)),
+    functions: indexes([
+      ...imports.map(({ name }) => `host.${name}`),
+      ...functions.map(({ name }) => name),
+    ]),
     globals: indexes(globals.map(({ name }) => name)),
   };
 

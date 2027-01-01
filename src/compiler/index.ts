@@ -1,5 +1,7 @@
 import type { BytecodeProgram } from './codegen/vm/bytecode';
 import { generateBytecode } from './codegen/vm/generateBytecode';
+import type { WatLine } from './codegen/wasm/formatModule';
+import { generateWasm, type WasmProgram } from './codegen/wasm/generateWasm';
 import { buildIR } from './ir/buildIR';
 import { lex, type LexResult } from './lexer/lexer';
 import { optimize, type OptimizeResult } from './optimizer/optimize';
@@ -21,6 +23,7 @@ export interface CompileResult {
   ir: IRProgram | null;
   optimized: OptimizeResult | null;
   bytecode: BytecodeProgram | null;
+  wasm: { program: WasmProgram; wat: WatLine[] } | null;
   diagnostics: Diagnostic[]; // from all phases, in source order
 }
 
@@ -39,11 +42,15 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   const result = { source, lexed, parsed, semantic, diagnostics };
 
   const hasErrors = diagnostics.some((diagnostic) => diagnostic.severity === 'error');
-  if (!semantic || hasErrors) return { ...result, ir: null, optimized: null, bytecode: null };
+  if (!semantic || hasErrors) {
+    return { ...result, ir: null, optimized: null, bytecode: null, wasm: null };
+  }
 
   const ir = buildIR(parsed.program, semantic);
   const optimized = (options.optimize ?? true) ? optimize(ir, semantic.symbols) : null;
   const spans = new Map(allNodes(parsed.program).map((node) => [node.id, node.span]));
-  const bytecode = generateBytecode(optimized?.ir ?? ir, semantic.symbols, spans);
-  return { ...result, ir, optimized, bytecode };
+  const finalIR = optimized?.ir ?? ir;
+  const bytecode = generateBytecode(finalIR, semantic.symbols, spans);
+  const wasm = generateWasm(finalIR, semantic.symbols, spans);
+  return { ...result, ir, optimized, bytecode, wasm };
 }

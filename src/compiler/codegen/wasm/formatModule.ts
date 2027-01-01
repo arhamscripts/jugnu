@@ -14,7 +14,7 @@ export function formatModule(module: WasmModule): WatLine[] {
   add('(module');
   for (const { name, params, result } of module.imports) {
     const types = params.length > 0 ? ` (param ${params.join(' ')})` : '';
-    add(`  (import "host" "${name}" (func $${name}${types}${formatResult(result)}))`);
+    add(`  (import "host" "${name}" (func $host.${name}${types}${formatResult(result)}))`);
   }
   add(`  (memory ${module.memoryPages} ${module.memoryPages})`);
   for (const { name, initial } of module.globals) {

@@ -1,17 +1,19 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { loadProgramTests } from './support/programTests';
-import { runOnVm } from './support/run';
+import { run } from './support/run';
 
 const programs = loadProgramTests(fileURLToPath(new URL('programs', import.meta.url)));
 
-// M3 adds WebAssembly here to complete the four-way check in SPEC section 11.
+// The four-way check of SPEC section 11: all four must give the same result.
 describe.each([
-  ['with optimization', true],
-  ['without optimization', false],
-])('VM %s', (_name, optimize) => {
+  ['VM', false],
+  ['VM', true],
+  ['WebAssembly', false],
+  ['WebAssembly', true],
+] as const)('%s, optimized: %s', (backend, optimize) => {
   it.each(programs)('$name', ({ source, expectedOutput, expectedErrors }) => {
-    expect(runOnVm(source, optimize)).toEqual({
+    expect(run(source, backend, optimize)).toEqual({
       output: expectedOutput,
       errors: expectedErrors,
     });

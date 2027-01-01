@@ -1,13 +1,13 @@
+import { liveVariables } from '../ir/liveness';
 import { destOf, operandsOf, operandType, placeKey } from '../ir/operands';
 import type { BasicBlock, Instr, Operand } from '../shared/types';
-import { liveAtEnd } from './liveness';
 import type { OnChange, Pass } from './pass';
 
 /** Removes instructions whose result is never read. */
 export const removeDeadCode: Pass = {
   name: 'dead-code-elimination',
   run(fn, onChange) {
-    const live = liveAtEnd(fn);
+    const live = liveVariables(fn).atEnd;
     return {
       ...fn,
       blocks: fn.blocks.map((block) => removeInBlock(block, live.get(block.id), onChange)),

@@ -1,20 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../src/compiler/index';
-import { Vm } from '../src/runtime/vm';
+import { run } from './support/run';
 import { extractSpecExamples } from './support/specExamples';
 
-// M2 is done when every sample in SPEC.md works on the VM.
+// Every sample in SPEC.md must work, as part of the four-way check.
 const spec = readFileSync(new URL('../SPEC.md', import.meta.url), 'utf8');
 
-describe.each([true, false])('SPEC samples, optimize: %s', (optimize) => {
+describe.each([
+  ['VM', false],
+  ['VM', true],
+  ['WebAssembly', false],
+  ['WebAssembly', true],
+] as const)('SPEC samples on %s, optimized: %s', (backend, optimize) => {
   it.each(extractSpecExamples(spec))('line $line', ({ source, expectedOutput }) => {
-    const { bytecode, diagnostics } = compile(source, { optimize });
-    expect(diagnostics).toEqual([]);
-    if (!bytecode) throw new Error('The sample should compile');
-    const vm = new Vm(bytecode);
-    vm.run();
-    expect(vm.error).toBeNull();
-    expect(vm.output).toBe(expectedOutput);
+    expect(compile(source, { optimize }).diagnostics).toEqual([]);
+    expect(run(source, backend, optimize)).toEqual({ output: expectedOutput, errors: [] });
   });
 });

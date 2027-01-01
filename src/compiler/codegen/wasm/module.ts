@@ -51,7 +51,7 @@ export interface WasmFunction {
 }
 
 export interface WasmModule {
-  imports: Signature[]; // all from the module named "host"
+  imports: Signature[]; // from the module "host"; code calls `trap` by the name `host.trap`
   memoryPages: number; // of 64 KiB
   globals: { name: string; initial: number }[]; // all are changeable i32
   functions: WasmFunction[];

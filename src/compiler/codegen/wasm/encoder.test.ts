@@ -73,7 +73,7 @@ describe('encodeModule', () => {
       { op: 'i32.const', value: 2 },
       { op: 'i32.const', value: 3 },
       { op: 'i32.add' },
-      { op: 'call', fn: 'print' },
+      { op: 'call', fn: 'host.print' },
     ]);
     expect(WebAssembly.validate(encodeModule(module))).toBe(true);
     expect(run(module)).toEqual([5]);
@@ -89,7 +89,7 @@ describe('encodeModule', () => {
       { op: 'i32.store', offset: 8 },
       { op: 'i32.const', value: 24 },
       { op: 'i32.load', offset: 0 },
-      { op: 'call', fn: 'print' },
+      { op: 'call', fn: 'host.print' },
     ];
     expect(run(moduleWith(code, [{ name: 'd', type: 'f64' }, { name: 'x', type: 'i32' }]))).toEqual([-10]);
   });
@@ -107,11 +107,11 @@ describe('encodeModule', () => {
       { op: 'br_table', labels: ['B0', 'B1'] },
       { op: 'end' },
       { op: 'i32.const', value: 100 },
-      { op: 'call', fn: 'print' },
+      { op: 'call', fn: 'host.print' },
       { op: 'br', label: 'done' },
       { op: 'end' },
       { op: 'i32.const', value: 200 },
-      { op: 'call', fn: 'print' },
+      { op: 'call', fn: 'host.print' },
       { op: 'i32.const', value: 0 },
       { op: 'local.set', local: 'next' },
       { op: 'br', label: 'again' },
@@ -132,12 +132,12 @@ describe('formatModule', () => {
     const lines = formatModule(
       moduleWith([
         { op: 'i32.const', value: 0, note: '"Ali"' },
-        { op: 'call', fn: 'print' },
+        { op: 'call', fn: 'host.print' },
       ]),
     );
     expect(lines.map(({ text }) => text)).toEqual([
       '(module',
-      '  (import "host" "print" (func $print (param i32)))',
+      '  (import "host" "print" (func $host.print (param i32)))',
       '  (memory 1 1)',
       '  (global $count (mut i32) (i32.const -5))',
       '  (export "main" (func $start))',
@@ -148,7 +148,7 @@ describe('formatModule', () => {
       '  )',
       '  (func $start',
       '    i32.const 0 ;; "Ali"',
-      '    call $print',
+      '    call $host.print',
       '  )',
       ')',
     ]);

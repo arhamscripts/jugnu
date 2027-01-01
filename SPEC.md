@@ -550,7 +550,7 @@ The VM exposes `step()`, which runs one instruction and returns the current inst
 - **Arrays:** an 8-byte header holding the length, then one 8-byte slot per element. Memory is handed out in order and never freed during a run.
 - **Runtime errors:** call an imported `trap(code, nodeId, a, b)`, which throws. `a` and `b` are `f64` details for the message: the index and length for E502, the size for E503, the value for E504. Otherwise they are 0.
 - **Locals:** temps whose lifetimes do not overlap share a local. Every local uses part of the browser's own call stack, which must hold 1,000 nested calls.
-- **Checkpoints:** after every 1,000,000 block switches, call an imported `checkpoint(nodeId)`. It sends the output so far and says where the program is, which is where E507 points.
+- **Checkpoints:** after every 1,000,000 block switches and calls, call an imported `checkpoint(nodeId)`. It sends the output so far and says where the program is, which is where E507 points.
 - **Integer division:** check for zero and for `-2147483648 / -1` first, because WebAssembly traps on both.
 
 ### 7.7 Limits shared by both backends

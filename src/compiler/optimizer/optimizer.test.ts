@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildSource } from '../../../tests/support/phases';
 import { formatFunction } from '../ir/format';
+import { liveVariables } from '../ir/liveness';
 import { cleanUpControlFlow } from './cleanUpControlFlow';
 import { foldConstants } from './foldConstants';
-import { liveAtEnd } from './liveness';
 import { mergeCopies } from './mergeCopies';
 import { optimize } from './optimize';
 import { instructionPass, type Pass } from './pass';
@@ -242,7 +242,7 @@ describe('liveness', () => {
     const source =
       'rakho i = 0; rakho last = 0; rakho unused = 1; jabtak (i < 3) { last = i; i = i + 1; } bolo(last);';
     const { ir, semantic } = buildSource(source);
-    const live = liveAtEnd(ir.functions[0]);
+    const live = liveVariables(ir.functions[0]).atEnd;
     const names = (block: number) =>
       [...(live.get(block) ?? [])].map((key) => semantic.symbols[Number(key.slice(1))].name).sort();
     // B0 enters the loop, B1 is the condition, B2 the body and B3 comes after.

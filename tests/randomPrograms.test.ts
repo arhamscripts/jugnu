@@ -1,22 +1,27 @@
 import { expect, it } from 'vitest';
 import { compile } from '../src/compiler/index';
 import { randomProgram } from './support/randomProgram';
-import { runOnVm } from './support/run';
+import { run, type RunResult } from './support/run';
 
 const PROGRAMS = 400;
 const GROUP_SIZE = 50;
 const seeds = Array.from({ length: PROGRAMS }, (_, seed) => seed);
 const groupStarts = seeds.filter((seed) => seed % GROUP_SIZE === 0);
 
-// Optimization may avoid these, so the two runs are allowed to differ (SPEC section 11).
-const LIMIT_ERRORS = ['E506', 'E507', 'E509'];
+const has = ({ errors }: RunResult, codes: string[]) =>
+  errors.some(({ code }) => codes.includes(code));
 
-it.each(groupStarts)('50 programs from seed %i give the same result when optimized', (start) => {
+it.each(groupStarts)('50 programs from seed %i pass the four-way check', (start) => {
   for (const seed of seeds.slice(start, start + GROUP_SIZE)) {
     const source = randomProgram(seed);
-    const expected = runOnVm(source, false);
-    if (expected.errors.some(({ code }) => LIMIT_ERRORS.includes(code))) continue;
-    expect(runOnVm(source, true), `seed ${seed}:\n${source}`).toEqual(expected);
+    const vm = { plain: run(source, 'VM', false), optimized: run(source, 'VM', true) };
+    const message = `seed ${seed}:\n${source}`;
+    // Only the VM has a step limit, so a program that reaches it cannot be compared.
+    if (has(vm.plain, ['E507'])) continue;
+    expect(run(source, 'WebAssembly', false), message).toEqual(vm.plain);
+    expect(run(source, 'WebAssembly', true), message).toEqual(vm.optimized);
+    // Optimization may avoid these two limits (SPEC section 7.4).
+    if (!has(vm.plain, ['E506', 'E509'])) expect(vm.optimized, message).toEqual(vm.plain);
   }
 });
 
@@ -26,7 +31,7 @@ it('the random programs are worth running', () => {
     const { diagnostics } = compile(source);
     expect(diagnostics.filter(({ severity }) => severity === 'error'), source).toEqual([]);
   }
-  const results = sources.map((source) => runOnVm(source, false));
+  const results = sources.map((source) => run(source, 'VM', false));
   const finished = results.filter(({ errors }) => errors.length === 0);
   const codes = new Set(results.flatMap(({ errors }) => errors.map(({ code }) => code)));
   expect(finished.length).toBeGreaterThan(PROGRAMS / 2);
