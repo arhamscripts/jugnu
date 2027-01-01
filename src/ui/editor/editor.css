@@ -1,0 +1,35 @@
+.monaco-box {
+  position: relative;
+  flex: 1;
+  min-height: 20rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
+
+/* The whole box shows the focus. What really has it is a tiny field that follows the cursor. */
+.monaco-box:has(:is(.native-edit-context, .inputarea):focus) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.monaco-box :is(.native-edit-context, .inputarea):focus-visible {
+  outline: none;
+}
+
+/* Undoes what styles.css does to every text box, for the one in which to search. */
+.monaco-box textarea {
+  flex: none;
+  min-height: 0;
+  resize: none;
+}
+
+/* The traced code, with the same glow and bar as in every other panel. */
+.traced-code {
+  background: var(--glow);
+}
+
+.traced-line {
+  width: 4px !important; /* Monaco sets the full width of its margin */
+  background: var(--accent);
+}

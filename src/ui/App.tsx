@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Language } from '../compiler/diagnostics/catalog';
 import type { CompileResult } from '../compiler/index';
 import type { Backend, Job } from '../worker/execute';
 import { runProgram } from '../worker/runProgram';
 import { compileSafely } from './compileSafely';
+import { Editor } from './editor/Editor';
 import { LanguageContext, texts } from './language/language';
 import { OutputPanel, type Run } from './output/OutputPanel';
 import type { PhaseId } from './phases/phaseStatus';
@@ -28,8 +29,13 @@ bolo("Jawab:", x);
 `;
 
 const TEXTS = texts(
-  { backend: 'Kis par chalana hai?', language: 'Zaban' },
-  { backend: 'Run on', language: 'Language' },
+  {
+    backend: 'Kis par chalana hai?',
+    language: 'Zaban',
+    phases: 'Compiler ke phases',
+    results: 'Natije',
+  },
+  { backend: 'Run on', language: 'Language', phases: 'Compiler phases', results: 'Results' },
 );
 
 export function App() {
@@ -106,7 +112,12 @@ export function App() {
     if (compiled?.bytecode) setResultTab('step');
   }
 
-  const problems = result && [...result.diagnostics, ...(run?.error ? [run.error] : [])];
+  const runtimeError = run?.error ?? null;
+  // Kept until it really changes, or the editor would underline everything again for each output.
+  const problems = useMemo(
+    () => result && [...result.diagnostics, ...(runtimeError ? [runtimeError] : [])],
+    [result, runtimeError],
+  );
 
   return (
     <LanguageContext value={language}>
@@ -147,26 +158,16 @@ export function App() {
           </header>
           <TraceBar source={source} />
           <main>
-            <div className="editor">
-              <label htmlFor="source">Code</label>
-              <textarea
-                id="source"
-                value={source}
-                onChange={(event) => edit(event.target.value)}
-                spellCheck={false}
-                autoCapitalize="off"
-                autoComplete="off"
-              />
-            </div>
+            <Editor source={source} onEdit={edit} problems={problems} />
             <Tabs
-              label="Compiler phases"
+              label={t.phases}
               tabs={phaseTabs(result, language)}
               selected={phase}
               onSelect={setPhase}
             />
             <div className="results">
               <Tabs
-                label="Results"
+                label={t.results}
                 selected={resultTab}
                 onSelect={setResultTab}
                 tabs={[
