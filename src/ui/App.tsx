@@ -12,6 +12,8 @@ import type { PhaseId } from './phases/phaseStatus';
 import { missingText, phaseTabs } from './phases/phaseTabs';
 import { ProblemsPanel } from './problems/ProblemsPanel';
 import { SymbolsPanel } from './symbols/SymbolsPanel';
+import { editProgram, FIRST_PROGRAMS, sourceOf, type Programs } from './samples/programs';
+import { SamplePicker } from './samples/SamplePicker';
 import { StepPanel } from './step/StepPanel';
 import { Tabs } from './tabs/Tabs';
 import { savedTheme, saveTheme, ThemeContext, type Theme } from './theme/theme';
@@ -19,16 +21,6 @@ import { TraceBar } from './trace/TraceBar';
 import { TraceProvider } from './trace/TraceProvider';
 
 type ResultTab = 'output' | 'problems' | 'symbols' | 'step';
-
-const SAMPLE = `// Factorial ka program
-scene factorial(n: number): number {
-  agar (n <= 1) { yelo 1; }
-  yelo n * factorial(n - 1);
-}
-
-rakho x: number = factorial(5);
-bolo("Jawab:", x);
-`;
 
 const TEXTS = texts(
   {
@@ -48,7 +40,8 @@ const TEXTS = texts(
 );
 
 export function App() {
-  const [source, setSource] = useState(SAMPLE);
+  const [programs, setPrograms] = useState(FIRST_PROGRAMS);
+  const source = sourceOf(programs);
   const [result, setResult] = useState<CompileResult | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const [language, setLanguage] = useState<Language>('ur');
@@ -80,9 +73,9 @@ export function App() {
     saveTheme(newTheme, () => window.localStorage);
   }
 
-  function edit(newSource: string) {
+  function changePrograms(newPrograms: Programs) {
     stop();
-    setSource(newSource);
+    setPrograms(newPrograms);
     // The panels describe the old code now, so clear them instead of showing something wrong.
     setResult(null);
     setRun(null);
@@ -147,6 +140,10 @@ export function App() {
               <h1>
                 <Logo /> Jugnu
               </h1>
+              <SamplePicker
+                programs={programs}
+                onPick={(current) => changePrograms({ ...programs, current })}
+              />
               <button type="button" onClick={compileSource}>
                 Compile
               </button>
@@ -187,7 +184,11 @@ export function App() {
             </header>
             <TraceBar source={source} />
             <main>
-              <Editor source={source} onEdit={edit} problems={problems} />
+              <Editor
+                source={source}
+                onEdit={(newSource) => changePrograms(editProgram(programs, newSource))}
+                problems={problems}
+              />
               <Tabs
                 label={t.phases}
                 tabs={phaseTabs(result, language)}
