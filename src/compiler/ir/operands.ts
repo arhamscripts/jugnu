@@ -1,8 +1,12 @@
-import type { Dest, Instr, Operand, Terminator } from '../shared/types';
+import type { Dest, Instr, Operand, Terminator, Type } from '../shared/types';
 
 /** Identifies a variable or temp. Shadowing can give two variables one name, so names do not. */
 export function placeKey(place: Dest): string {
   return place.kind === 'var' ? `v${place.symbolId}` : `t${place.id}`;
+}
+
+export function operandType(operand: Operand): Type {
+  return operand.kind === 'const' ? { kind: 'base', name: operand.type } : operand.type;
 }
 
 /** The variable or temp an instruction writes. */

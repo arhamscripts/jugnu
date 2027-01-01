@@ -1,5 +1,5 @@
 import { makeValue } from '../../../runtime/value';
-import { placeKey } from '../../ir/operands';
+import { operandType, placeKey } from '../../ir/operands';
 import type {
   BaseType,
   Dest,
@@ -12,7 +12,6 @@ import type {
   SymbolId,
   SymbolInfo,
   Terminator,
-  Type,
 } from '../../shared/types';
 import type { BytecodeFunction, BytecodeInstr, BytecodeProgram, SimpleOp } from './bytecode';
 
@@ -207,8 +206,7 @@ function binaryOp(operator: string, operands: BaseType): SimpleOp {
 }
 
 function baseTypeOf(operand: Operand): BaseType {
-  const type: Type =
-    operand.kind === 'const' ? { kind: 'base', name: operand.type } : operand.type;
+  const type = operandType(operand);
   if (type.kind !== 'base') throw new Error('Compiler bug: an operator was used on an array');
   return type.name;
 }

@@ -58,7 +58,7 @@ describe('panels', () => {
 
   it('Code shows the bytecode', () => {
     expect(textOf(<CodePanel bytecode={bytecode} />)).toContain(
-      'PUSH 5 STORE 0 PUSH 5 PRINT 1 RETURN',
+      'PUSH 5 PRINT 1 RETURN',
     );
   });
 

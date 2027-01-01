@@ -4,13 +4,15 @@ import { randomProgram } from './support/randomProgram';
 import { runOnVm } from './support/run';
 
 const PROGRAMS = 400;
+const GROUP_SIZE = 50;
 const seeds = Array.from({ length: PROGRAMS }, (_, seed) => seed);
+const groupStarts = seeds.filter((seed) => seed % GROUP_SIZE === 0);
 
 // Optimization may avoid these, so the two runs are allowed to differ (SPEC section 11).
 const LIMIT_ERRORS = ['E506', 'E507', 'E509'];
 
-it('random programs give the same result with and without optimization', () => {
-  for (const seed of seeds) {
+it.each(groupStarts)('50 programs from seed %i give the same result when optimized', (start) => {
+  for (const seed of seeds.slice(start, start + GROUP_SIZE)) {
     const source = randomProgram(seed);
     const expected = runOnVm(source, false);
     if (expected.errors.some(({ code }) => LIMIT_ERRORS.includes(code))) continue;

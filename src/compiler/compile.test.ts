@@ -15,6 +15,7 @@ describe('compile', () => {
     expect(result.optimized?.steps.map(({ pass }) => pass)).toEqual([
       'constant-folding',
       'copy-propagation',
+      'dead-code-elimination',
     ]);
     expect(opcodes(result)).not.toContain('ADD_I');
   });

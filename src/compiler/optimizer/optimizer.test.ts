@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { buildSource } from '../../../tests/support/phases';
 import { formatFunction } from '../ir/format';
 import { foldConstants } from './foldConstants';
+import { liveAtEnd } from './liveness';
+import { mergeCopies } from './mergeCopies';
 import { optimize } from './optimize';
 import { instructionPass, type Pass } from './pass';
 import { propagateCopies } from './propagateCopies';
+import { removeDeadCode } from './removeDeadCode';
 import { shareSubexpressions } from './shareSubexpressions';
 import { simplifyAlgebra } from './simplifyAlgebra';
 
@@ -206,7 +209,104 @@ describe('common subexpressions', () => {
   });
 });
 
+describe('copy merging', () => {
+  const merged = (source: string) => passText([mergeCopies], source);
+
+  it('writes a result straight into the variable', () => {
+    expect(merged('rakho a = 3; rakho v = a + 1; v = v * 2; bolo(v);')).toEqual([
+      'a = 3', 'v = a + 1', 'v = v * 2', 'print v', 'return',
+    ]);
+  });
+
+  it('keeps a temp that is read somewhere else too', () => {
+    const { ir, semantic } = buildSource('rakho a = 3; rakho v = a + 1; bolo(a + 1);');
+    const { ir: after } = optimize(ir, semantic.symbols, [shareSubexpressions, mergeCopies]);
+    expect(formatFunction(after.functions[0], semantic.symbols)).toEqual([
+      'a = 3', 't1 = a + 1', 'v = t1', 't2 = t1', 'print t2', 'return',
+    ]);
+  });
+
+  it('keeps both origins, with the one that can fail first', () => {
+    const { ir, semantic } = buildSource('rakho a = 0; rakho v = 1 / a; bolo(v);');
+    const [, divide, copy] = ir.functions[0].blocks[0].instrs;
+    const after = optimize(ir, semantic.symbols, [mergeCopies]).ir.functions[0].blocks[0].instrs[1];
+    expect(after.id).toBe(divide.id);
+    expect(after.origins[0]).toBe(divide.origins[0]);
+    expect(after.origins).toEqual(expect.arrayContaining(copy.origins));
+  });
+});
+
+describe('liveness', () => {
+  it('follows a loop back to its start', () => {
+    const source =
+      'rakho i = 0; rakho last = 0; rakho unused = 1; jabtak (i < 3) { last = i; i = i + 1; } bolo(last);';
+    const { ir, semantic } = buildSource(source);
+    const live = liveAtEnd(ir.functions[0]);
+    const names = (block: number) =>
+      [...(live.get(block) ?? [])].map((key) => semantic.symbols[Number(key.slice(1))].name).sort();
+    // B0 enters the loop, B1 is the condition, B2 the body and B3 comes after.
+    expect([0, 1, 2, 3].map(names)).toEqual([['i', 'last'], ['i', 'last'], ['i', 'last'], []]);
+  });
+});
+
+describe('dead code elimination', () => {
+  const cleaned = (source: string) => passText([removeDeadCode], source);
+
+  it('removes a chain of results that lead nowhere', () => {
+    expect(cleaned('rakho a = 1; rakho b = a + 1; rakho c = b * 2; bolo("x");')).toEqual([
+      'print "x"', 'return',
+    ]);
+  });
+
+  it('removes a value that is written again before it is read', () => {
+    expect(cleaned('rakho a = 1; a = 2; bolo(a);')).toEqual(['a = 2', 'print a', 'return']);
+  });
+
+  it('keeps a value that is read only in another block', () => {
+    expect(cleaned('rakho a = 1; agar (sahi) { bolo(a); }')).toContain('a = 1');
+  });
+
+  it.each([
+    ['rakho z = 0; rakho a = 1 / z;', 't1 = 1 / z'],
+    ['rakho z = 0; rakho a = 1 % z;', 't1 = 1 % z'],
+    ['rakho d = 9.0; rakho a = number(d);', 't1 = number(d)'],
+    ['rakho l = [1]; rakho a = l[5];', 't2 = l[5]'],
+    ['rakho n = -1; rakho a = bharo(n, 0);', 't2 = bharo(n, 0)'],
+    ['scene f(): number { bolo(1); yelo 1; } rakho a = f();', 't1 = f()'],
+    ['rakho l = [1]; l[0] = 2;', 'l[0] = 2'],
+  ])('keeps what could fail or do something: %s', (source, line) => {
+    expect(cleaned(source)).toContain(line);
+  });
+
+  it.each([
+    'rakho a = 7; rakho b = a / 2;',
+    'rakho a = 7.0; rakho b = a / 0.0;',
+    'rakho a = 7; rakho b = number(a);',
+    'rakho a = 7; rakho b = text(a) + "x";',
+    'rakho a = [1, 2]; rakho b = kitne(a);',
+    'rakho a = bharo(5, 0);',
+  ])('removes what cannot fail: %s', (source) => {
+    expect(cleaned(source)).toEqual(['return']);
+  });
+});
+
 describe('optimize', () => {
+  it('turns the worked example in SPEC section 8 into two instructions', () => {
+    const { ir, semantic } = buildSource(
+      'rakho x = 5;\nrakho total: number = 2 * 10 + x;\nbolo(total);',
+    );
+    const result = optimize(ir, semantic.symbols);
+    expect(formatFunction(result.ir.functions[0], semantic.symbols)).toEqual(['print 25', 'return']);
+    expect(result).toMatchObject({ countBefore: 6, countAfter: 2 });
+  });
+
+  it('logs one removal for every instruction that is gone', () => {
+    const source = 'scene f(n: number): number { rakho a = n * 1; yelo a + 0; } rakho x = 2; bolo(f(x));';
+    const { ir, semantic } = buildSource(source);
+    const { steps, countBefore, countAfter } = optimize(ir, semantic.symbols);
+    expect(steps.filter(({ after }) => after === null)).toHaveLength(countBefore - countAfter);
+  });
+
   it('does not change its input, so the panel can show before and after', () => {
     const ir = irFor('bolo(2 + 3);');
     const copy = structuredClone(ir);
@@ -219,7 +319,7 @@ describe('optimize', () => {
   });
 
   it('counts terminators as instructions', () => {
-    expect(optimize(irFor('bolo(2 + 3);'), [])).toMatchObject({ countBefore: 3, countAfter: 3 });
+    expect(optimize(irFor('bolo(2 + 3);'), [])).toMatchObject({ countBefore: 3, countAfter: 2 });
   });
 
   it('repeats its passes until a round changes nothing', () => {
