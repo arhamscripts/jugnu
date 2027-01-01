@@ -101,6 +101,30 @@ describe('runtime errors', () => {
   });
 });
 
+describe('failure', () => {
+  it('keeps the place and the machine of a runtime error, which are gone afterwards', () => {
+    const source = 'scene f(i: number): number {\n  rakho a = [1, 2];\n  yelo a[i];\n}\nbolo(f(7));';
+    const vm = new Vm(bytecodeFor(source));
+    vm.run();
+    const { failure } = vm;
+    if (!failure) throw new Error('The program should fail');
+    const { fn, position } = failure.place;
+    expect([fn.name, fn.code[position].op]).toEqual(['f', 'GET_INDEX']);
+    expect(failure.state).toMatchObject({
+      current: fn.code[position],
+      frames: ['<main>', 'f'],
+      variables: [{ name: 'i', value: number(7) }, {}, { name: 'a' }, { value: null }],
+    });
+    expect([vm.place, vm.depth]).toEqual([null, 0]);
+  });
+
+  it('is null for a program that ends normally', () => {
+    const vm = new Vm(addAndPrint);
+    vm.run();
+    expect(vm.failure).toBeNull();
+  });
+});
+
 describe('call depth', () => {
   const countDown = (depth: number) =>
     `scene f(n: number) { agar (n > 1) { f(n - 1); } }\nf(${depth});`;

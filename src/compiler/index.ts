@@ -8,7 +8,9 @@ import { optimize, type OptimizeResult } from './optimizer/optimize';
 import { allNodes } from './parser/childNodes';
 import { parse } from './parser/parser';
 import { analyze } from './semantic/analyze';
-import type { Diagnostic, IRProgram, ParseResult, SemanticResult } from './shared/types';
+import type {
+  Diagnostic, IRProgram, NodeId, ParseResult, Program, SemanticResult, Span,
+} from './shared/types';
 
 export interface CompileOptions {
   optimize?: boolean; // on by default
@@ -48,9 +50,22 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
 
   const ir = buildIR(parsed.program, semantic);
   const optimized = (options.optimize ?? true) ? optimize(ir, semantic.symbols) : null;
-  const spans = new Map(allNodes(parsed.program).map((node) => [node.id, node.span]));
+  const spans = spansOf(parsed.program);
   const finalIR = optimized?.ir ?? ir;
   const bytecode = generateBytecode(finalIR, semantic.symbols, spans);
   const wasm = generateWasm(finalIR, semantic.symbols, spans);
   return { ...result, ir, optimized, bytecode, wasm };
+}
+
+/**
+ * The bytecode of the program as it was before optimizing, for the step view. It is not part of
+ * the result, because most programs are never stepped through. Null for a program with errors.
+ */
+export function unoptimizedBytecode(result: CompileResult): BytecodeProgram | null {
+  const { parsed, semantic, ir } = result;
+  return semantic && ir && generateBytecode(ir, semantic.symbols, spansOf(parsed.program));
+}
+
+function spansOf(program: Program): Map<NodeId, Span> {
+  return new Map(allNodes(program).map((node) => [node.id, node.span]));
 }
