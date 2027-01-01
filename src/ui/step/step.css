@@ -1,0 +1,68 @@
+/* Stays in sight, so the next click does not need scrolling back up. */
+.step-controls {
+  position: sticky;
+  z-index: 1;
+  top: -0.75rem; /* the padding of the panel */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  background: var(--surface);
+}
+
+.step-status {
+  min-height: 3rem; /* so the parts below do not jump when a message comes */
+  overflow-wrap: anywhere;
+}
+
+.step-status p {
+  margin: 0.25rem 0 0;
+}
+
+.machine > section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.machine .scroll-box {
+  max-height: 40vh;
+}
+
+.machine ol {
+  margin: 0;
+  padding-left: 3.5rem;
+}
+
+.machine ol li {
+  position: relative;
+  padding-left: 1.25rem; /* room for the arrow, so the text does not move */
+}
+
+.machine .next {
+  font-weight: bold;
+}
+
+.machine .next > span {
+  position: absolute;
+  left: 0;
+}
+
+.machine td {
+  vertical-align: top;
+}
+
+.machine td:not(:last-child) {
+  overflow-wrap: break-word; /* a long value must not squeeze the name beside it */
+}
+
+.machine pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
