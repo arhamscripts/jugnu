@@ -111,7 +111,7 @@ class Analyzer {
 
   private warnAboutUnusedVariables(): void {
     // A misspelled name would also make the real variable look unused. Fix the errors first.
-    if (this.diagnostics.length > 0) return;
+    if (this.diagnostics.some(({ severity }) => severity === 'error')) return;
     for (const { id, kind, name, declaredAt } of this.table.symbols) {
       if (kind === 'variable' && declaredAt && !this.readSymbols.has(id)) {
         this.report('W401', declaredAt, { name });

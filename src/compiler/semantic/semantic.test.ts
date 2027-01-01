@@ -319,3 +319,9 @@ describe('arrays', () => {
     expect(errorsIn(source)).toEqual(expected);
   });
 });
+
+it('warns about unused variables and unreachable code together, but not next to errors', () => {
+  const unreachable = 'scene f() { yelo; bolo(1); } rakho x = 1;';
+  expect(errorsIn(unreachable).sort()).toEqual(['W401 x', 'W402 bolo(1);']);
+  expect(errorsIn('rakho x = 1; bolo(y);')).toEqual(['E301 y']);
+});
