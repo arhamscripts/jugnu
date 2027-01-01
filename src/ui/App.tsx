@@ -1,10 +1,163 @@
-// Placeholder until M1 adds the editor and the first panels.
+import { useState, type ReactNode } from 'react';
+import { compile, type CompileResult } from '../compiler/index';
+import { Vm } from '../runtime/vm';
+import { CodePanel } from './code/CodePanel';
+import { IRPanel } from './ir/IRPanel';
+import { MeaningPanel } from './meaning/MeaningPanel';
+import { OptimizePanel } from './optimize/OptimizePanel';
+import { OutputPanel } from './output/OutputPanel';
+import { PhasePanel } from './phases/PhasePanel';
+import { phaseStatus, type PhaseId } from './phases/phaseStatus';
+import { ProblemsPanel } from './problems/ProblemsPanel';
+import { SymbolsPanel } from './symbols/SymbolsPanel';
+import { Tabs, type Tab } from './tabs/Tabs';
+import { TokensPanel } from './tokens/TokensPanel';
+import { TreePanel } from './tree/TreePanel';
+
+type ResultTab = 'output' | 'problems' | 'symbols';
+
 export function App() {
+  const [source, setSource] = useState('bolo(2 + 3);\n');
+  const [result, setResult] = useState<CompileResult | null>(null);
+  const [output, setOutput] = useState<string | null>(null);
+  const [phase, setPhase] = useState<PhaseId>('tokens');
+  const [resultTab, setResultTab] = useState<ResultTab>('output');
+
+  function edit(newSource: string) {
+    setSource(newSource);
+    // The panels describe the old code now, so clear them instead of showing something wrong.
+    setResult(null);
+    setOutput(null);
+  }
+
+  function compileSource(): CompileResult {
+    const compiled = compile(source);
+    setResult(compiled);
+    setOutput(null);
+    if (compiled.diagnostics.length > 0) setResultTab('problems');
+    return compiled;
+  }
+
+  function run() {
+    const { bytecode } = compileSource();
+    if (!bytecode) return;
+    // M1 has no loops, so a program always ends. M2 moves this into a Web Worker.
+    const vm = new Vm(bytecode);
+    vm.run();
+    setOutput(vm.output);
+    setResultTab('output');
+  }
+
   return (
-    <main>
-      <h1>Jugnu</h1>
-      <p>A compiler that teaches how compilers work, in the language students actually type in.</p>
-      <p>Project setup is complete. The compiler arrives in milestone M1.</p>
-    </main>
+    <div className="app">
+      <header>
+        <h1>Jugnu</h1>
+        <button type="button" onClick={compileSource}>
+          Compile
+        </button>
+        <button type="button" className="primary" onClick={run}>
+          Run
+        </button>
+        <p className="note">
+          Abhi sirf <code>bolo</code>, poore numbers aur <code>+</code> chalte hain. Baaqi language
+          M2 mein aayegi.
+        </p>
+      </header>
+      <main>
+        <div className="editor">
+          <label htmlFor="source">Code</label>
+          <textarea
+            id="source"
+            value={source}
+            onChange={(event) => edit(event.target.value)}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+          />
+        </div>
+        <Tabs label="Compiler phases" tabs={phaseTabs(result)} selected={phase} onSelect={setPhase} />
+        <div className="results">
+          <Tabs
+            label="Results"
+            selected={resultTab}
+            onSelect={setResultTab}
+            tabs={[
+              { id: 'output', label: 'Output', content: <OutputPanel output={output} /> },
+              {
+                id: 'problems',
+                label: result ? `Problems (${result.diagnostics.length})` : 'Problems',
+                content: <ProblemsPanel diagnostics={result?.diagnostics ?? null} />,
+              },
+              { id: 'symbols', label: 'Symbols', content: <SymbolsPanel /> },
+            ]}
+          />
+        </div>
+      </main>
+    </div>
   );
+}
+
+function phaseTabs(result: CompileResult | null): Tab<PhaseId>[] {
+  const status = phaseStatus(result);
+  const missing = result
+    ? 'Ye phase nahi chala, kyun ke code mein errors hain. Problems dekhein.'
+    : 'Natija dekhne ke liye Compile dabayein.';
+
+  const tab = (id: PhaseId, label: string, about: string, content: ReactNode) => ({
+    id,
+    label,
+    status: status[id],
+    content: (
+      <PhasePanel about={about} missing={content ? null : missing}>
+        {content}
+      </PhasePanel>
+    ),
+  });
+
+  return [
+    tab(
+      'tokens',
+      'Tokens',
+      'Lexer code ko chhote tukron (tokens) mein torta hai aur har keyword ki asal spelling pehchanta hai.',
+      result && <TokensPanel tokens={result.lexed.tokens} />,
+    ),
+    tab(
+      'tree',
+      'Tree',
+      'Parser tokens ko grammar ke mutabiq ek darakht (tree) mein jorta hai. Ghalat statements is mein shamil nahi hote.',
+      result && <TreePanel program={result.parsed.program} />,
+    ),
+    tab(
+      'meaning',
+      'Meaning',
+      'Ye phase har expression ki type maloom karta hai aur dekhta hai ke code ka koi matlab banta hai.',
+      result?.semantic && (
+        <MeaningPanel
+          source={result.source}
+          program={result.parsed.program}
+          semantic={result.semantic}
+        />
+      ),
+    ),
+    tab(
+      'ir',
+      'IR',
+      'Yahan tree ek seedhi list ban jata hai. Har line sirf ek kaam karti hai, aur t1 jaise naam beech ke natije rakhte hain.',
+      result?.ir && <IRPanel ir={result.ir} />,
+    ),
+    tab(
+      'optimize',
+      'Optimize',
+      'Optimizer code ko behtar banata hai, lekin program ka output kabhi nahi badalta.',
+      result?.ir && result.optimized && (
+        <OptimizePanel before={result.ir} result={result.optimized} />
+      ),
+    ),
+    tab(
+      'code',
+      'Code',
+      'Aakhir mein IR se bytecode banta hai. Jugnu VM isay ek stack ki madad se chalati hai.',
+      result?.bytecode && <CodePanel bytecode={result.bytecode} />,
+    ),
+  ];
 }

@@ -1,0 +1,99 @@
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { compile } from '../compiler/index';
+import { App } from './App';
+import { CodePanel } from './code/CodePanel';
+import { MeaningPanel } from './meaning/MeaningPanel';
+import { OptimizePanel } from './optimize/OptimizePanel';
+import { OutputPanel } from './output/OutputPanel';
+import { phaseStatus } from './phases/phaseStatus';
+import { ProblemsPanel } from './problems/ProblemsPanel';
+import { TokensPanel } from './tokens/TokensPanel';
+import { TreePanel } from './tree/TreePanel';
+
+/** The text a panel shows, without its tags. */
+function textOf(element: ReactElement): string {
+  return renderToStaticMarkup(element)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const good = compile('bol(2 + 3);');
+if (!good.semantic || !good.ir || !good.optimized || !good.bytecode) {
+  throw new Error('The sample program should compile');
+}
+const { semantic, ir, optimized, bytecode } = good;
+
+describe('panels', () => {
+  it('Tokens shows the typed spelling and the canonical keyword', () => {
+    expect(textOf(<TokensPanel tokens={good.lexed.tokens} />)).toContain('bol bolo keyword 1 1');
+  });
+
+  it('Tree shows the nodes in order', () => {
+    expect(textOf(<TreePanel program={good.parsed.program} />)).toBe(
+      'Program Print Binary + IntLit 2 IntLit 3',
+    );
+  });
+
+  it('Meaning shows the type of each expression', () => {
+    const panel = (
+      <MeaningPanel source={good.source} program={good.parsed.program} semantic={semantic} />
+    );
+    expect(textOf(panel)).toContain('2 + 3 number 2 number 3 number');
+  });
+
+  it('Optimize shows both versions and the change', () => {
+    const text = textOf(<OptimizePanel before={ir} result={optimized} />);
+    expect(text).toContain('<main> t1 = 2 + 3 print t1 return');
+    expect(text).toContain('constant-folding: t1 = 2 + 3 → t1 = 5');
+  });
+
+  it('Code shows the bytecode', () => {
+    expect(textOf(<CodePanel bytecode={bytecode} />)).toContain(
+      'PUSH 5 STORE 0 LOAD 0 PRINT 1 RETURN',
+    );
+  });
+
+  it('Output tells "has not run" apart from "printed nothing"', () => {
+    expect(textOf(<OutputPanel output={null} />)).toContain('Run dabayein');
+    expect(textOf(<OutputPanel output="" />)).toContain('kuch print nahi kiya');
+  });
+
+  it('Problems shows the code and the Roman Urdu message', () => {
+    const { diagnostics } = compile('bolo(2 + );');
+    expect(textOf(<ProblemsPanel diagnostics={diagnostics} />)).toBe(
+      '✕ Error E201 Line 1: Yahan koi value hona chahiye tha, lekin `)` mila.',
+    );
+  });
+});
+
+describe('phaseStatus', () => {
+  it('is waiting before the first compile', () => {
+    expect(new Set(Object.values(phaseStatus(null)))).toEqual(new Set(['waiting']));
+  });
+
+  it('is done for every phase of a correct program', () => {
+    expect(new Set(Object.values(phaseStatus(good)))).toEqual(new Set(['done']));
+  });
+
+  it('marks the phase with the error and leaves later phases waiting', () => {
+    expect(phaseStatus(compile('bolo(2;'))).toEqual({
+      tokens: 'done',
+      tree: 'error',
+      meaning: 'waiting',
+      ir: 'waiting',
+      optimize: 'waiting',
+      code: 'waiting',
+    });
+  });
+});
+
+it('the page starts with the sample program and nothing compiled', () => {
+  const text = textOf(<App />);
+  expect(text).toContain('bolo(2 + 3);');
+  expect(text).toContain('Compile dabayein');
+});
