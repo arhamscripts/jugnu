@@ -64,6 +64,11 @@ main {
   gap: 1rem;
 }
 
+.side:not([hidden]) {
+  display: grid; /* so that the editor is as high as the phases beside it */
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .results {
   grid-column: 1 / -1;
 }
@@ -203,6 +208,13 @@ textarea {
   display: block;
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+.time {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .status.done {

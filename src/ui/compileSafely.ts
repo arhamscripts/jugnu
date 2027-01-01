@@ -6,7 +6,7 @@ import { compile, type CompileResult } from '../compiler/index';
  */
 export function compileSafely(source: string, compiler = compile): CompileResult | null {
   try {
-    return compiler(source);
+    return compiler(source, { now: () => performance.now() });
   } catch (error) {
     console.error(error);
     return null;

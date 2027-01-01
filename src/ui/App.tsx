@@ -15,6 +15,7 @@ import { SymbolsPanel } from './symbols/SymbolsPanel';
 import { editProgram, FIRST_PROGRAMS, sourceOf, type Programs } from './samples/programs';
 import { SamplePicker } from './samples/SamplePicker';
 import { StepPanel } from './step/StepPanel';
+import { Sides, type Side } from './tabs/Sides';
 import { Tabs } from './tabs/Tabs';
 import { savedTheme, saveTheme, ThemeContext, type Theme } from './theme/theme';
 import { TraceBar } from './trace/TraceBar';
@@ -50,6 +51,7 @@ export function App() {
   const [theme, setTheme] = useState(() => savedTheme(() => window.localStorage));
   const [backend, setBackend] = useState<Backend>('vm');
   const [phase, setPhase] = useState<PhaseId>('tokens');
+  const [side, setSide] = useState<Side>('code');
   const [resultTab, setResultTab] = useState<ResultTab>('output');
 
   const stopProgram = useRef<(() => void) | null>(null);
@@ -80,6 +82,17 @@ export function App() {
     // The panels describe the old code now, so clear them instead of showing something wrong.
     setResult(null);
     setRun(null);
+  }
+
+  function pickProgram(current: string) {
+    changePrograms({ ...programs, current });
+    setSide('code');
+  }
+
+  /** On a narrow screen, the phases are what the user wants to see next, unless there are errors. */
+  function compileAndShow() {
+    const compiled = compileSource();
+    if (compiled?.bytecode) setSide('phases');
   }
 
   function compileSource(): CompileResult | null {
@@ -143,9 +156,9 @@ export function App() {
               </h1>
               <SamplePicker
                 programs={programs}
-                onPick={(current) => changePrograms({ ...programs, current })}
+                onPick={pickProgram}
               />
-              <button type="button" onClick={compileSource}>
+              <button type="button" onClick={compileAndShow}>
                 Compile
               </button>
               <button type="button" className="primary" onClick={startOrStop}>
@@ -185,17 +198,25 @@ export function App() {
             </header>
             <TraceBar source={source} />
             <main>
-              <Editor
-                source={source}
-                onEdit={(newSource) => changePrograms(editProgram(programs, newSource))}
-                problems={problems}
-              />
               <PanelViewsProvider>
-                <Tabs
-                  label={t.phases}
-                  tabs={phaseTabs(result, language)}
-                  selected={phase}
-                  onSelect={setPhase}
+                <Sides
+                  side={side}
+                  onSide={setSide}
+                  code={
+                    <Editor
+                      source={source}
+                      onEdit={(newSource) => changePrograms(editProgram(programs, newSource))}
+                      problems={problems}
+                    />
+                  }
+                  phases={
+                    <Tabs
+                      label={t.phases}
+                      tabs={phaseTabs(result, language)}
+                      selected={phase}
+                      onSelect={setPhase}
+                    />
+                  }
                 />
               </PanelViewsProvider>
               <div className="results">

@@ -10,7 +10,7 @@ import type { Tab } from '../tabs/Tabs';
 import { TokensPanel } from '../tokens/TokensPanel';
 import { TreePanel } from '../tree/TreePanel';
 import { PhasePanel } from './PhasePanel';
-import { phaseStatus, type PhaseId } from './phaseStatus';
+import { formatTime, phaseStatus, type PhaseId } from './phaseStatus';
 
 const TEXTS = texts(
   {
@@ -50,16 +50,20 @@ export function phaseTabs(result: CompileResult | null, language: Language): Tab
   const missing = missingText(result, language);
   const { about } = TEXTS[language];
 
-  const tab = (id: PhaseId, label: string, content: ReactNode) => ({
-    id,
-    label,
-    status: status[id],
-    content: (
-      <PhasePanel about={about[id]} missing={content ? null : missing}>
-        {content}
-      </PhasePanel>
-    ),
-  });
+  const tab = (id: PhaseId, label: string, content: ReactNode) => {
+    const time = result?.times[id];
+    return {
+      id,
+      label,
+      status: status[id],
+      time: time === undefined ? undefined : formatTime(time),
+      content: (
+        <PhasePanel about={about[id]} missing={content ? null : missing}>
+          {content}
+        </PhasePanel>
+      ),
+    };
+  };
 
   return [
     tab('tokens', 'Tokens', result && <TokensPanel tokens={result.lexed.tokens} />),

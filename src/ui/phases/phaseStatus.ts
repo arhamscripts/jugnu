@@ -1,8 +1,8 @@
-import type { CompileResult } from '../../compiler/index';
+import type { CompileResult, Phase } from '../../compiler/index';
 import type { Diagnostic } from '../../compiler/shared/types';
 
 export type PhaseStatus = 'waiting' | 'done' | 'error';
-export type PhaseId = 'tokens' | 'tree' | 'meaning' | 'ir' | 'optimize' | 'code';
+export type PhaseId = Phase;
 
 /** What the phase rail shows. `result` is null until the current code is compiled. */
 export function phaseStatus(result: CompileResult | null): Record<PhaseId, PhaseStatus> {
@@ -17,4 +17,10 @@ export function phaseStatus(result: CompileResult | null): Record<PhaseId, Phase
     optimize: ran(result?.optimized),
     code: ran(result?.bytecode),
   };
+}
+
+/** Browsers only measure in steps, often of 0.1 ms, so a quick phase can seem to take no time. */
+export function formatTime(milliseconds: number): string {
+  if (milliseconds < 0.1) return '< 0.1 ms';
+  return `${milliseconds.toFixed(milliseconds < 10 ? 1 : 0)} ms`;
 }

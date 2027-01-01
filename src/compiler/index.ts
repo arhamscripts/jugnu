@@ -14,7 +14,11 @@ import type {
 
 export interface CompileOptions {
   optimize?: boolean; // on by default
+  /** A clock in milliseconds, to measure the phases. The compiler has none of its own. */
+  now?: () => number;
 }
+
+export type Phase = 'tokens' | 'tree' | 'meaning' | 'ir' | 'optimize' | 'code';
 
 /** The result of every phase. A phase that did not run is null. */
 export interface CompileResult {
@@ -27,33 +31,48 @@ export interface CompileResult {
   bytecode: BytecodeProgram | null;
   wasm: { program: WasmProgram; wat: WatLine[] } | null; // also null if it runs only on the VM
   diagnostics: Diagnostic[]; // from all phases, in source order
+  times: Partial<Record<Phase, number>>; // in milliseconds; empty without a clock
 }
 
 /** Runs every phase, stopping where SPEC section 7 says later phases cannot continue. */
 export function compile(source: string, options: CompileOptions = {}): CompileResult {
-  const lexed = lex(source);
-  const parsed = parse(lexed.tokens);
+  const times: CompileResult['times'] = {};
+  const timed = <T>(phase: Phase, run: () => T): T => {
+    if (!options.now) return run();
+    const start = options.now();
+    const output = run();
+    times[phase] = options.now() - start;
+    return output;
+  };
+
+  const lexed = timed('tokens', () => lex(source));
+  const parsed = timed('tree', () => parse(lexed.tokens));
   const syntaxErrors = [...lexed.diagnostics, ...parsed.diagnostics];
 
   // Checking types in a tree with missing parts would report errors the user did not make.
-  const semantic = syntaxErrors.length === 0 ? analyze(parsed.program) : null;
+  const semantic = syntaxErrors.length === 0 ? timed('meaning', () => analyze(parsed.program)) : null;
   const diagnostics = [...syntaxErrors, ...(semantic?.diagnostics ?? [])].sort(
     (a, b) => a.span.start - b.span.start,
   );
 
-  const result = { source, lexed, parsed, semantic, diagnostics };
+  const result = { source, lexed, parsed, semantic, diagnostics, times };
 
   const hasErrors = diagnostics.some((diagnostic) => diagnostic.severity === 'error');
   if (!semantic || hasErrors) {
     return { ...result, ir: null, optimized: null, bytecode: null, wasm: null };
   }
 
-  const ir = buildIR(parsed.program, semantic);
-  const optimized = (options.optimize ?? true) ? optimize(ir, semantic.symbols) : null;
-  const spans = spansOf(parsed.program);
+  const ir = timed('ir', () => buildIR(parsed.program, semantic));
+  const optimized =
+    (options.optimize ?? true) ? timed('optimize', () => optimize(ir, semantic.symbols)) : null;
   const finalIR = optimized?.ir ?? ir;
-  const bytecode = generateBytecode(finalIR, semantic.symbols, spans);
-  const wasm = generateWasm(finalIR, semantic.symbols, spans);
+  const { bytecode, wasm } = timed('code', () => {
+    const spans = spansOf(parsed.program);
+    return {
+      bytecode: generateBytecode(finalIR, semantic.symbols, spans),
+      wasm: generateWasm(finalIR, semantic.symbols, spans),
+    };
+  });
   return { ...result, ir, optimized, bytecode, wasm };
 }
 
