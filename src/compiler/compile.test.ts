@@ -36,4 +36,11 @@ describe('compile', () => {
       ['E201', 3],
     ]);
   });
+
+  it('stops after a semantic error, but not after a warning', () => {
+    expect(compile('bolo(y);')).toMatchObject({ ir: null, bytecode: null });
+    const unused = compile('rakho x = 1;');
+    expect(unused.diagnostics).toMatchObject([{ code: 'W401' }]);
+    expect(unused.bytecode).not.toBeNull();
+  });
 });

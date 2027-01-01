@@ -22,10 +22,13 @@ describe('analyze', () => {
     expect(types.has(print.id)).toBe(false);
   });
 
-  it('starts with one global scope and no symbols', () => {
+  it('starts with one global scope that holds only the built-in functions', () => {
     const { scopes, symbols, bindings } = analyze(parseSource('bolo(1);'));
-    expect(scopes).toEqual([{ id: 0, parentId: null, kind: 'global', symbolIds: [] }]);
-    expect(symbols).toEqual([]);
+    expect(scopes).toEqual([{ id: 0, parentId: null, kind: 'global', symbolIds: [0, 1] }]);
+    expect(symbols.map(({ name, kind }) => `${kind} ${name}`)).toEqual([
+      'builtin kitne',
+      'builtin bharo',
+    ]);
     expect(bindings.size).toBe(0);
   });
 
@@ -95,5 +98,88 @@ describe('conversions', () => {
 
   it.each(['number("5")', 'number(sahi)', 'decimal("5")'])('reports E314 for %s', (source) => {
     expect(errorsIn(`bolo(${source});`)).toEqual([`E314 ${source}`]);
+  });
+});
+
+/** The variables a program declares, as `name: type scope`. */
+function variablesIn(source: string): string[] {
+  return analyze(parseSource(source))
+    .symbols.filter((symbol) => symbol.kind === 'variable')
+    .map(({ name, type, scopeId }) => `${name}: ${formatType(type)} ${scopeId}`);
+}
+
+describe('variables', () => {
+  it('builds the symbol table of the SPEC section 8 example', () => {
+    const source = 'rakho x = 5;\nrakho total: number = 2 * 10 + x;\nbolo(total);';
+    expect(errorsIn(source)).toEqual([]);
+    expect(variablesIn(source)).toEqual(['x: number 0', 'total: number 0']);
+  });
+
+  it('records where a variable is declared and every place it is mentioned', () => {
+    const source = 'rakho x = 1; x = x + 2; bolo(x);';
+    const symbol = analyze(parseSource(source)).symbols[2];
+    expect(symbol.declaredAt?.start).toBe(6);
+    expect(symbol.references.map((span) => span.start)).toEqual([13, 17, 29]);
+  });
+
+  it('widens a number stored in a decimal variable, when declared and when assigned', () => {
+    const source = 'rakho x: decimal = 1; x = 2; bolo(x);';
+    expect(errorsIn(source)).toEqual([]);
+    expect(analyze(parseSource(source)).widenings.size).toBe(2);
+  });
+
+  it.each([
+    ['rakho x: number = 1.5;', ['E303 1.5']],
+    ['rakho x = 1; x = "a";', ['E303 "a"']],
+    ['rakho x: text = 1;', ['E303 1']],
+    ['bolo(y);', ['E301 y']],
+    ['y = 1;', ['E301 y']],
+    ['rakho x = x;', ['E301 x']],
+    ['bolo(x); rakho x = 1;', ['E301 x']],
+    ['rakho x = 1; rakho x = 2;', ['E302 x']],
+    ['rakho kitne = 1;', ['E302 kitne']],
+    ['bolo(kitne);', ['E315 kitne']],
+    ['bharo = 1;', ['E315 bharo']],
+  ])('%s', (source, expected) => {
+    expect(errorsIn(source)).toEqual(expected);
+  });
+
+  it('points E302 at the second declaration', () => {
+    const [error] = analyze(parseSource('rakho x = 1;\nrakho x = 2;')).diagnostics;
+    expect(error.span).toMatchObject({ line: 2, column: 7 });
+  });
+
+  it('reports nothing more about a variable whose value was already wrong', () => {
+    expect(errorsIn('rakho x = missing;\nbolo(x + 1);\nx = "a";')).toEqual(['E301 missing']);
+  });
+});
+
+describe('scopes', () => {
+  it('lets a block hide an outer variable, and forgets its names afterwards', () => {
+    expect(errorsIn('rakho x = 1; { rakho x = "a"; bolo(x + "b"); } bolo(x + 1);')).toEqual([]);
+    expect(errorsIn('{ rakho y = 1; bolo(y); } bolo(y);')).toEqual(['E301 y']);
+  });
+});
+
+describe('suggestions', () => {
+  it('suggests a visible variable for a misspelled one', () => {
+    const { diagnostics } = analyze(parseSource('rakho count = 1;\nbolo(cuont);'));
+    expect(diagnostics).toMatchObject([{ code: 'E301', suggestion: 'count' }]);
+  });
+
+  it('does not suggest a variable that is out of scope', () => {
+    const { diagnostics } = analyze(parseSource('{ rakho count = 1; bolo(count); } bolo(cuont);'));
+    expect(diagnostics[0].suggestion).toBeUndefined();
+  });
+});
+
+describe('unused variables', () => {
+  it('warns about a variable that is never read, even if it is assigned', () => {
+    const { diagnostics } = analyze(parseSource('rakho x = 1; x = 2;'));
+    expect(diagnostics).toMatchObject([{ code: 'W401', severity: 'warning', args: { name: 'x' } }]);
+  });
+
+  it('stays quiet while there are errors, because a typo makes the real name look unused', () => {
+    expect(errorsIn('rakho count = 1; bolo(cuont);')).toEqual(['E301 cuont']);
   });
 });

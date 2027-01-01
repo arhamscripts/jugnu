@@ -1,0 +1,11 @@
+rakho x = 1;
+{
+  rakho y = x;
+  rakho x = "andar";
+  bolo(x, y);
+  {
+    x = "aur andar";
+  }
+  bolo(x);
+}
+bolo(x);

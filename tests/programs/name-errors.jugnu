@@ -1,0 +1,6 @@
+rakho count = 1;
+bolo(cuont);
+rakho count = 2;
+rakho naam: number = "a";
+bolo(naam + 1);
+kitne = 5;

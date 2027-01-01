@@ -1,5 +1,6 @@
 import { notBuiltYet } from '../shared/bug';
 import type {
+  Assign,
   BasicBlock,
   Dest,
   Expr,
@@ -7,12 +8,14 @@ import type {
   InstrBase,
   IRFunction,
   IRProgram,
+  Name,
   NodeId,
   Operand,
   Program,
   SemanticResult,
   Stmt,
   Type,
+  VarDecl,
 } from '../shared/types';
 
 /** Flattens the checked tree into three-address code. */
@@ -48,19 +51,32 @@ class FunctionBuilder {
         this.instrs.push({ ...this.base(origins), op: 'print', args });
         return;
       }
-      case 'FuncDecl':
       case 'VarDecl':
+        return this.buildCopy(statement, statement.init);
       case 'Assign':
+        if (statement.target.kind === 'Index') return notBuiltYet('Index');
+        return this.buildCopy(statement, statement.value, statement.target);
+      case 'Block':
+        for (const inner of statement.body) this.buildStatement(inner);
+        return;
+      case 'FuncDecl':
       case 'If':
       case 'While':
       case 'For':
       case 'Return':
       case 'Break':
       case 'Continue':
-      case 'Block':
       case 'CallStmt':
         return notBuiltYet(statement.kind);
     }
+  }
+
+  /** Stores a value in a variable. `name` is the node bound to it, if not the statement. */
+  private buildCopy(statement: VarDecl | Assign, value: Expr, name?: Name): void {
+    const operand = this.buildExpression(value);
+    const origins = [statement.id, ...(name ? [name.id] : []), ...leafIds([value])];
+    const dest = this.variable((name ?? statement).id);
+    this.instrs.push({ ...this.base(origins), op: 'copy', dest, value: operand });
   }
 
   // ---- Expressions ----
@@ -107,8 +123,9 @@ class FunctionBuilder {
         this.instrs.push({ ...base, op: 'cast', to: expr.to, dest, value });
         return dest;
       }
-      case 'Logical':
       case 'Name':
+        return this.variable(expr.id);
+      case 'Logical':
       case 'Call':
       case 'ArrayLit':
       case 'Index':
@@ -120,6 +137,14 @@ class FunctionBuilder {
 
   private base(origins: NodeId[]): InstrBase {
     return { id: this.nextInstrId++, origins };
+  }
+
+  /** The variable that a name or declaration refers to. */
+  private variable(nodeId: NodeId): Dest {
+    const symbolId = this.semantic.bindings.get(nodeId);
+    if (symbolId === undefined) throw new Error(`Compiler bug: node ${nodeId} has no symbol`);
+    const { name, type } = this.semantic.symbols[symbolId];
+    return { kind: 'var', symbolId, name, type };
   }
 
   private newTemp(type: Type): Dest {
@@ -134,7 +159,7 @@ class FunctionBuilder {
 }
 
 /**
- * Literals get no instruction of their own. Recording them on the instruction that uses them
+ * Literals and names get no instruction of their own. Recording them on the one that uses them
  * means clicking the `2` in `2 + 3` still leads somewhere.
  */
 function leafIds(operands: Expr[]): NodeId[] {
@@ -142,5 +167,5 @@ function leafIds(operands: Expr[]): NodeId[] {
 }
 
 function isLeaf(expr: Expr): boolean {
-  return ['IntLit', 'DecimalLit', 'StringLit', 'BoolLit'].includes(expr.kind);
+  return ['IntLit', 'DecimalLit', 'StringLit', 'BoolLit', 'Name'].includes(expr.kind);
 }

@@ -1,9 +1,21 @@
-import type { Binary, BaseType, Cast, Type } from '../shared/types';
+import type { Binary, BaseType, Cast, Type, TypeNode } from '../shared/types';
 
 export const NUMBER: Type = { kind: 'base', name: 'number' };
 export const DECIMAL: Type = { kind: 'base', name: 'decimal' };
 export const TEXT: Type = { kind: 'base', name: 'text' };
 export const YESNO: Type = { kind: 'base', name: 'yesno' };
+export const VOID: Type = { kind: 'void' };
+
+/** The type that a written type such as `number[]` stands for. */
+export function typeFromNode({ base, isArray }: TypeNode): Type {
+  return isArray ? { kind: 'array', element: base } : { kind: 'base', name: base };
+}
+
+export function isSameType(a: Type, b: Type): boolean {
+  if (a.kind === 'base' && b.kind === 'base') return a.name === b.name;
+  if (a.kind === 'array' && b.kind === 'array') return a.element === b.element;
+  return a.kind === 'void' && b.kind === 'void';
+}
 
 export function isBase(type: Type, ...names: BaseType[]): boolean {
   return type.kind === 'base' && names.includes(type.name);

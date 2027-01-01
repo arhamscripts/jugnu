@@ -76,3 +76,16 @@ describe('types in the IR', () => {
     ]);
   });
 });
+
+describe('variables', () => {
+  it('matches the SPEC section 8 example before optimization', () => {
+    const source = 'rakho x = 5;\nrakho total: number = 2 * 10 + x;\nbolo(total);';
+    expect(formatSource(source)).toEqual([
+      ['x = 5', 't1 = 2 * 10', 't2 = t1 + x', 'total = t2', 'print total', 'return'],
+    ]);
+  });
+
+  it('converts a number before storing it in a decimal variable', () => {
+    expect(formatSource('rakho x: decimal = 1;')[0]).toEqual(['t1 = decimal(1)', 'x = t1', 'return']);
+  });
+});

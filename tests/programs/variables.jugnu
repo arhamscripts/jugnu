@@ -1,0 +1,6 @@
+rakho x = 5;
+rakho half: decimal = x;
+half = half / 2;
+x = x * x;
+rakho naam = "Jugnu";
+bolo(x, half, naam + "!");

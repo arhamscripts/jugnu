@@ -53,13 +53,17 @@ function findBlame(ir: IRProgram, spans: ReadonlyMap<NodeId, Span>): Map<number,
 function generateFunction(fn: IRFunction): BytecodeFunction {
   const code: BytecodeInstr[] = [];
   const slotNames: string[] = [];
+  const slots = new Map<string, number>();
 
-  /** The slot for a temp. A temp gets the next free slot the first time it is seen. */
+  /** The slot for a temp or variable, which gets the next free one the first time it is seen. */
   function slotFor(place: Dest): number {
-    if (place.kind === 'var') return notBuiltYet('a variable');
-    const name = `t${place.id}`;
-    const existing = slotNames.indexOf(name);
-    return existing === -1 ? slotNames.push(name) - 1 : existing;
+    // Two variables can share a name through shadowing, so the symbol id tells them apart.
+    const key = place.kind === 'var' ? `v${place.symbolId}` : `t${place.id}`;
+    const existing = slots.get(key);
+    if (existing !== undefined) return existing;
+    const slot = slotNames.push(place.kind === 'var' ? place.name : key) - 1;
+    slots.set(key, slot);
+    return slot;
   }
 
   function push(id: number, operand: Operand): void {

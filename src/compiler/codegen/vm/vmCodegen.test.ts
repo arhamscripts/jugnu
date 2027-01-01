@@ -47,6 +47,11 @@ describe('generateBytecode', () => {
     ]);
   });
 
+  it('gives two variables with the same name different slots', () => {
+    const { program, ir } = buildSource('rakho x = 1; { rakho x = 2; bolo(x); } bolo(x);');
+    expect(bytecodeFor(program, ir).functions[0].slotNames).toEqual(['x', 'x']);
+  });
+
   it.each([
     ['7 / 2', 'DIV_I'],
     ['7.0 / 2.0', 'DIV_F'],
