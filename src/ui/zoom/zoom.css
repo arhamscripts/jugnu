@@ -1,0 +1,32 @@
+.zoom-buttons {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+}
+
+.zoom-buttons button {
+  min-width: 2.75rem;
+  padding: 0.3rem 0.6rem;
+}
+
+/* The box takes the height that is left in the panel, so there is only one scrollbar. */
+.tab-panel:has(> .zoom) {
+  display: flex;
+  flex-direction: column;
+}
+
+.zoom {
+  display: flex;
+  flex-direction: column;
+  min-height: 14rem; /* then the panel scrolls too, as on a small phone */
+}
+
+.zoom .scroll-box {
+  max-height: none;
+}
+
+.zoom .parts {
+  top: 0; /* this box has no padding above, unlike the panel */
+}

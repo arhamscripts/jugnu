@@ -23,7 +23,7 @@ const draw = (source: string, trace: Trace | null = null) =>
 describe('Tree', () => {
   it('Tree shows the nodes in order', () => {
     expect(textOf(<TreePanel program={compile('bol(2 + 3);').parsed.program} />)).toBe(
-      'Program Print Binary + IntLit 2 IntLit 3',
+      '− 100% + Program Print Binary + IntLit 2 IntLit 3', // the zoom buttons come first
     );
   });
 
@@ -54,9 +54,9 @@ describe('Tree', () => {
 
   it('shows what is left of a program with errors', () => {
     expect(textOf(<TreePanel program={programOf('bolo(;\nbolo(2);')} />)).toBe(
-      'Program Print IntLit 2',
+      '− 100% + Program Print IntLit 2',
     );
-    expect(textOf(<TreePanel program={programOf('')} />)).toBe('Program');
+    expect(textOf(<TreePanel program={programOf('')} />)).toBe('− 100% + Program');
   });
 });
 

@@ -1,0 +1,82 @@
+/* The sizes here must match the constants in FlowGraph.tsx, which the layout uses. */
+.flow-graph {
+  position: relative;
+}
+
+.flow-graph svg {
+  position: absolute;
+  inset: 0;
+}
+
+.flow-graph polyline {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.flow-graph .back polyline {
+  stroke-dasharray: 5 4; /* a loop; the accent would look like a traced item */
+}
+
+.flow-graph path {
+  fill: var(--muted);
+}
+
+.flow-graph text {
+  fill: var(--text);
+  stroke: var(--surface); /* keeps the word readable where a line passes under it */
+  stroke-width: 4;
+  paint-order: stroke;
+  font-size: 12px;
+}
+
+.flow-graph section {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.flow-graph section > strong {
+  display: block;
+  padding-left: 9px;
+}
+
+.flow-graph ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-graph li {
+  height: 22px;
+  overflow: hidden;
+  padding: 0 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-graph li[aria-current='true'] {
+  box-shadow: inset 4px 0 0 var(--accent); /* inside, because the box cuts off what is outside */
+}
+
+.rows .flow-graph li:not([aria-current]):has(.pick:hover) {
+  background: var(--surface); /* the boxes already have the colour that other rows turn to */
+}
+
+.flow-graph .pick {
+  line-height: inherit;
+}
+
+.flow-graph .pick:focus-visible {
+  outline: none;
+}
+
+.flow-graph li:has(.pick:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

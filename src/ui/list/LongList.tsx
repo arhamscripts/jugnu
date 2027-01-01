@@ -133,10 +133,17 @@ function scrollToTraced(list: HTMLElement): void {
   const panel = list.closest('.scroll-box, .tab-panel');
   const traced = [...list.querySelectorAll('[aria-current="true"]')];
   if (!panel || traced.length === 0) return;
-  const { top, bottom, height } = panel.getBoundingClientRect();
+  const { top, bottom, left, right, height, width } = panel.getBoundingClientRect();
   const isVisible = traced.some((row) => {
     const box = row.getBoundingClientRect();
     return box.top >= top && box.bottom <= bottom;
   });
-  if (!isVisible) panel.scrollTop += traced[0].getBoundingClientRect().top - top - height / 3;
+  const first = traced[0].getBoundingClientRect();
+  if (!isVisible) panel.scrollTop += first.top - top - height / 3;
+  // Sideways only for a graph. Rows of a list are as wide as the list, so part of them is in view.
+  const isBeside = traced.every((row) => {
+    const box = row.getBoundingClientRect();
+    return box.right <= left || box.left >= right;
+  });
+  if (isBeside) panel.scrollLeft += first.left - left - width / 3;
 }

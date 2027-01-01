@@ -1,3 +1,18 @@
+.ir-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  border: 0;
+}
+
+.ir-view legend {
+  float: left; /* a legend is otherwise always on a line of its own */
+  margin-right: 1rem;
+  padding: 0;
+}
+
 .ir {
   margin: 0;
   padding: 0;

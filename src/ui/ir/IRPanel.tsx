@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
 import { formatInstr } from '../../compiler/ir/format';
 import type { Instr, IRProgram, SymbolInfo, Terminator } from '../../compiler/shared/types';
+import { GraphView } from '../graph/GraphView';
+import { texts, useTexts } from '../language/language';
 import { LongList } from '../list/LongList';
 import { Pick } from '../list/Pick';
+import { usePanelViews, type PanelViews } from '../view/panelViews';
 import './ir.css';
 
 type Row =
@@ -10,8 +13,47 @@ type Row =
   | { kind: 'label'; block: number }
   | { kind: 'instr'; instr: Instr | Terminator };
 
+const TEXTS = texts<{ show: string; views: Record<PanelViews['ir'], string> }>(
+  { show: 'Kaise dekhna hai?', views: { list: 'List', graph: 'Control flow graph' } },
+  { show: 'Show as', views: { list: 'List', graph: 'Control flow graph' } },
+);
+
+interface Props {
+  ir: IRProgram;
+  symbols: SymbolInfo[];
+}
+
+/** The IR in two ways: every line in order, or the blocks of a function and the jumps between. */
+export function IRPanel({ ir, symbols }: Props) {
+  const t = useTexts(TEXTS);
+  const { views, change } = usePanelViews();
+  return (
+    <>
+      <fieldset className="ir-view">
+        <legend>{t.show}</legend>
+        {(['list', 'graph'] as const).map((view) => (
+          <label key={view}>
+            <input
+              type="radio"
+              name="ir-view"
+              checked={views.ir === view}
+              onChange={() => change({ ir: view })}
+            />
+            {t.views[view]}
+          </label>
+        ))}
+      </fieldset>
+      {views.ir === 'list' ? (
+        <IRList ir={ir} symbols={symbols} />
+      ) : (
+        <GraphView ir={ir} symbols={symbols} />
+      )}
+    </>
+  );
+}
+
 /** The IR as one flat list. Function names and block labels are rows in between. */
-export function IRPanel({ ir, symbols }: { ir: IRProgram; symbols: SymbolInfo[] }) {
+function IRList({ ir, symbols }: Props) {
   const rows = useMemo(() => irRows(ir), [ir]);
   return (
     <LongList

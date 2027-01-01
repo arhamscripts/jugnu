@@ -4,6 +4,8 @@ import type { Trace } from '../../compiler/trace/types';
 import { texts, useTexts } from '../language/language';
 import { LongList, type DrawnRow } from '../list/LongList';
 import { useTrace } from '../trace/traceContext';
+import { usePanelViews } from '../view/panelViews';
+import { ZoomBox } from '../zoom/ZoomBox';
 import './tree.css';
 import { nodeDetail, openedTo, treeRows, type TreeRow } from './treeRows';
 
@@ -23,6 +25,7 @@ interface View {
 export function TreePanel({ program }: { program: Program }) {
   const t = useTexts(TEXTS);
   const { trace } = useTrace();
+  const { views, change } = usePanelViews();
   const [view, setView] = useState<View>({ program, trace: null, closed: new Set() });
 
   if (view.program !== program || view.trace !== trace) {
@@ -40,19 +43,21 @@ export function TreePanel({ program }: { program: Program }) {
   }
 
   return (
-    <LongList
-      rows={rows}
-      isTraced={({ node }, { node: traced }) => node.id === traced}
-      selectionOf={({ node }) => ({ kind: 'node', id: node.id })}
-    >
-      {(drawn) => (
-        <ul className="syntax-tree" role="tree" aria-label={t.label}>
-          {drawn.map((item) => (
-            <TreeItem key={item.row.node.id} item={item} setOpen={setOpen} />
-          ))}
-        </ul>
-      )}
-    </LongList>
+    <ZoomBox label={t.label} zoom={views.treeZoom} onZoom={(treeZoom) => change({ treeZoom })}>
+      <LongList
+        rows={rows}
+        isTraced={({ node }, { node: traced }) => node.id === traced}
+        selectionOf={({ node }) => ({ kind: 'node', id: node.id })}
+      >
+        {(drawn) => (
+          <ul className="syntax-tree" role="tree" aria-label={t.label}>
+            {drawn.map((item) => (
+              <TreeItem key={item.row.node.id} item={item} setOpen={setOpen} />
+            ))}
+          </ul>
+        )}
+      </LongList>
+    </ZoomBox>
   );
 }
 

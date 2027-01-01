@@ -19,6 +19,7 @@ import { Tabs } from './tabs/Tabs';
 import { savedTheme, saveTheme, ThemeContext, type Theme } from './theme/theme';
 import { TraceBar } from './trace/TraceBar';
 import { TraceProvider } from './trace/TraceProvider';
+import { PanelViewsProvider } from './view/PanelViewsProvider';
 
 type ResultTab = 'output' | 'problems' | 'symbols' | 'step';
 
@@ -189,12 +190,14 @@ export function App() {
                 onEdit={(newSource) => changePrograms(editProgram(programs, newSource))}
                 problems={problems}
               />
-              <Tabs
-                label={t.phases}
-                tabs={phaseTabs(result, language)}
-                selected={phase}
-                onSelect={setPhase}
-              />
+              <PanelViewsProvider>
+                <Tabs
+                  label={t.phases}
+                  tabs={phaseTabs(result, language)}
+                  selected={phase}
+                  onSelect={setPhase}
+                />
+              </PanelViewsProvider>
               <div className="results">
                 <Tabs
                   label={t.results}

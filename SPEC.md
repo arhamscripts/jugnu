@@ -649,7 +649,7 @@ Every panel has a short "Ye phase kya karta hai?" explanation.
 
 The step view runs unoptimized bytecode by default, so every line of the program has its steps. A switch changes to optimized bytecode.
 
-Lists with more than 500 rows draw 500 at a time, so a very big program cannot freeze the page.
+Lists with more than 500 rows draw 500 at a time, so a very big program cannot freeze the page. For the same reason, the control flow graph shows one function at a time, and a function with more than 500 IR lines only has a list.
 
 ### 9.3 Click-to-trace
 
