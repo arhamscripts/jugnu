@@ -271,7 +271,7 @@ Each message exists in Roman Urdu and English in one catalog file. Compiler code
 | E502 | Runtime | array index out of range |
 | E503 | Runtime | invalid array size |
 | E504 | Runtime | value does not fit in `number` |
-| E505 | Runtime | calls nested too deeply (limit 1,000) |
+| E505 | Runtime | calls nested too deeply (limit 1,000, or the browser's own stack: section 7.7) |
 | E506 | Runtime | array memory used up |
 | E507 | Runtime | time or step limit reached |
 | E508 | Runtime | more than 10,000 lines or 1,000,000 characters printed |
@@ -557,7 +557,7 @@ The VM exposes `step()`, which runs one instruction and returns the current inst
 ### 7.7 Limits shared by both backends
 
 - Call depth: 1,000, not counting `<main>`. The 1,001st nested call is E505. The WebAssembly backend counts it in a global.
-- Early E505: on WebAssembly, every call also uses the browser's own call stack. If a function has many variables in use, that stack can run out before 1,000 nested calls. That is also E505, at the last call, although the message names the limit of 1,000. How many variables fit depends on the browser and the size of its stack, so the same program can work in one browser and not in another. In Chromium we measured that a function still reaches 1,000 calls with about 25 `decimal` or 50 `number` variables that are all used after the call. With twice as many it reaches about half the depth. The VM keeps its own frames, so it always reaches 1,000.
+- Early E505: on WebAssembly, every call also uses the browser's own call stack. If a function has many variables in use, that stack can run out before 1,000 nested calls. That is also E505, at the last call, but with its own sentence. It names the real depth, which is in the argument `depth` instead of `limit`, and advises running the program on the VM. How many variables fit depends on the browser and the size of its stack, so the same program can work in one browser and not in another. In Chromium we measured that a function still reaches 1,000 calls with about 25 `decimal` or 50 `number` variables that are all used after the call. With twice as many it reaches about half the depth. The VM keeps its own frames, so it always reaches 1,000.
 - Array memory: 1,000,000 slots per run. Each array uses its length plus one.
 - Text: one text has at most 1,000,000 UTF-16 units. All texts made by joining or `text(x)` in one run have at most 50,000,000 units, where each costs its length plus 16. Literals cost nothing. Check both before creating the text. Passing either one is E509.
 - Printing: 10,000 lines and 1,000,000 UTF-16 units per run, counting the spaces and line ends that `bolo` adds. A `bolo` that would pass either limit prints nothing and is E508.
@@ -622,9 +622,12 @@ Clicking line 1 highlights its tokens, tree node and first IR instruction. In th
 
 ### 9.1 Layout
 
-- **Top bar:** Jugnu logo, sample programs, Compile, Run, a choice of VM (the default) or WebAssembly for Run, Step, language switch (Roman Urdu / English), theme switch
+- **Top bar:** Jugnu logo, sample programs, Compile, Run, a choice of VM (the default) or WebAssembly for Run, Step, language switch (Roman Urdu, the default, or English), theme switch
 - **Phase rail:** Tokens → Tree → Meaning → IR → Optimize → Code. Each shows waiting, done or error, plus time taken.
 - **Left:** Monaco editor with Jugnu highlighting, error underlines and keyword completion
+  - Use the `monaco-editor` package without a wrapper. Bundle it with the app, never from another server, and load it separately so the page does not wait for it.
+  - Show a plain text box while Monaco loads, and always on touch devices.
+  - Tab and Shift+Tab must be able to leave the editor.
 - **Right:** panel for the selected phase
 - **Bottom:** Output, Problems and Symbol Table tabs
 
@@ -640,9 +643,13 @@ On narrow screens, the editor and panel become tabs.
 | IR | three-address code and control flow graph |
 | Optimize | before and after view, list of changes, instruction counts |
 | Code | VM bytecode and WAT side by side |
-| Step view | current instruction, stack, variables, call frames; only the first 200 characters of a text |
+| Step view | current instruction, stack, variables, call frames; only the first 200 characters of a text, and the first 100 elements of an array with how many are hidden |
 
 Every panel has a short "Ye phase kya karta hai?" explanation.
+
+The step view runs unoptimized bytecode by default, so every line of the program has its steps. A switch changes to optimized bytecode.
+
+Lists with more than 500 rows draw 500 at a time, so a very big program cannot freeze the page.
 
 ### 9.3 Click-to-trace
 
@@ -651,6 +658,10 @@ Selecting something in any panel highlights the matching items in all the others
 `source span ↔ tokens ↔ AST node ↔ IR origins ↔ bytecode and WAT`
 
 If the item was optimized away, show which pass removed it and why.
+
+One function, `link(result, selection)` in `src/compiler/trace`, finds everything that belongs to a selection. It is part of the compiler, so it must not import from `src/ui`. Its types are in `src/compiler/trace/types.ts`.
+
+If a traced row is not drawn yet, its panel jumps to it.
 
 ### 9.4 Look and feel
 
@@ -752,6 +763,6 @@ Pass
 | M2 Full language | every sample in this file works on the VM |
 | M3 Optimizer and WebAssembly | the four-way check passes |
 | M4 Jugnu experience | click-to-trace, step view and both message languages work |
-| M5 Finish | 30+ programs pass, UI is polished, report and demo are ready |
+| M5 Finish | the sample picker and control flow graph work, then tree zoom and the theme switch; 30+ programs pass, UI is polished, report and demo are ready |
 
 If time runs short, protect M1, M2 and click-to-trace. All seven required components already work without WebAssembly, because the VM is a complete backend.
