@@ -1,4 +1,5 @@
 import type { Diagnostic } from '../shared/types';
+import type { Removal } from '../trace/types';
 
 export type Language = 'ur' | 'en';
 type Message = Record<Language, string>;
@@ -160,6 +161,42 @@ export const catalog: Readonly<Record<string, Message>> = {
   },
 };
 
+/** Why the optimizer removed an instruction, by the `reason` of a Removal. */
+export const removalReasons: Readonly<Record<string, Message>> = {
+  'value-used-later': {
+    ur: '{name} ki value aage use ho gayi, is liye ye line hata di gayi.',
+    en: 'The value of {name} was used later on, so this line was removed.',
+  },
+  'value-never-used': {
+    ur: '{name} ki ye value kahin use nahi hui, is liye ye line hata di gayi.',
+    en: 'This value of {name} is never used, so this line was removed.',
+  },
+  'known-early': {
+    ur: 'Is ka jawab compile karte waqt hi nikal aya, is liye ye line hata di gayi.',
+    en: 'The answer was worked out while compiling, so this line was removed.',
+  },
+  'computed-before': {
+    ur: 'Yehi hisaab pehle ho chuka tha, is liye ye line hata di gayi.',
+    en: 'The same thing had already been computed, so this line was removed.',
+  },
+  'already-there': {
+    ur: '{name} mein ye value pehle se thi, is liye ye line hata di gayi.',
+    en: '{name} already had this value, so this line was removed.',
+  },
+  'written-directly': {
+    ur: 'Natija ab seedha {name} mein jata hai, is liye ye copy hata di gayi.',
+    en: 'The result now goes straight into {name}, so this copy was removed.',
+  },
+  'never-runs': {
+    ur: 'Program is line tak kabhi nahi pahunchta, is liye ye hata di gayi.',
+    en: 'The program never gets to this line, so it was removed.',
+  },
+  'jump-not-needed': {
+    ur: 'Program ab yahan se nahi guzarta, is liye ye jump hata diya gaya.',
+    en: 'The program no longer passes through here, so this jump was removed.',
+  },
+};
+
 // Arguments that name part of the language instead of quoting the user's code.
 // No token can look like `<eof>`, so these never clash with something the user typed.
 const terms: Readonly<Record<string, Message>> = {
@@ -189,6 +226,11 @@ export function formatDiagnostic(diagnostic: Diagnostic, language: Language): st
       ? ''
       : fill(suggestionText[language], { name: suggestion }, language, code);
   return `Line ${span.line}: ${text}${hint}`;
+}
+
+export function formatRemoval({ reason, args }: Removal, language: Language): string {
+  if (!Object.hasOwn(removalReasons, reason)) throw new Error(`${reason} is not in the catalog`);
+  return fill(removalReasons[reason][language], args, language, reason);
 }
 
 function fill(

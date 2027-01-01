@@ -1,7 +1,7 @@
 import type { Trace } from '../../src/compiler/trace/types';
 
-// Traces written by hand, so panels can be built before `link` is. sampleTraces.test.ts checks
-// them against the real compiler.
+// Traces written by hand, for testing how a panel shows them. sampleTraces.test.ts checks them
+// against the real compiler.
 
 /** The worked example of SPEC section 8. */
 export const TRACED_SOURCE = `rakho x = 5;

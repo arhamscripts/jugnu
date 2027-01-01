@@ -17,7 +17,7 @@ export type Selection =
  * - IR, Optimize, bytecode, WAT and step view: `instrIds`
  */
 export interface Trace {
-  node: NodeId; // the smallest node that holds the selection
+  node: NodeId; // the smallest node that holds the selection, or everything an instruction came from
   span: Span;
   firstToken: number;
   lastToken: number;
