@@ -1,0 +1,11 @@
+/* Both lists scroll on their own, so that tracing can bring a row into view in each. */
+.meaning .scroll-box {
+  max-height: 35vh;
+}
+
+.scope-tree {
+  margin: 0;
+  padding: 0;
+  line-height: 1.8;
+  list-style: none;
+}
