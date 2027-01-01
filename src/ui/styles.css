@@ -108,8 +108,9 @@ button[aria-disabled='true'] {
   content: '';
 }
 
-.rows :is(tr, li):has(.pick:hover) {
-  background: var(--glow);
+/* Not the glow: that is only for the traced item, which also keeps it under the pointer. */
+.rows :is(tr, li):not([aria-current]):has(.pick:hover) {
+  background: var(--background);
 }
 
 .scroll-box {
