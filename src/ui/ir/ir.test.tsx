@@ -65,6 +65,13 @@ describe('tracing', () => {
     ]);
   });
 
+  it('Optimize gives the reason only at the change that removed something', () => {
+    const trace = link(traced, { kind: 'source', offset: TRACED_SOURCE.indexOf('* 10') });
+    const changes = marked(draw(optimize, trace)).filter((row) => row.startsWith('Round'));
+    expect(changes.length).toBeGreaterThan(1); // folded first, then removed
+    expect(changes.filter((row) => row.includes('is liye'))).toEqual([changes.at(-1)]);
+  });
+
   it('Optimize marks a line that stayed on both sides, with its changes', () => {
     const rows = marked(draw(optimize, KEPT_LINE));
     expect(rows.slice(0, 2)).toEqual(['print total', 'print 25']);
