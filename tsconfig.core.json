@@ -1,0 +1,12 @@
+{
+  // The compiler and runtime. Leaving out the DOM library makes any use of
+  // `document` or `window` a type error, which enforces hard rule 3.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": [],
+    "tsBuildInfoFile": "./node_modules/.tmp/core.tsbuildinfo"
+  },
+  "include": ["src/compiler", "src/runtime"],
+  "exclude": ["**/*.test.ts"]
+}
