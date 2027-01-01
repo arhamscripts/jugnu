@@ -47,7 +47,7 @@ describe('panels', () => {
   });
 
   it('Optimize shows both versions and the change', () => {
-    const text = textOf(<OptimizePanel before={ir} result={optimized} />);
+    const text = textOf(<OptimizePanel before={ir} result={optimized} symbols={semantic.symbols} />);
     expect(text).toContain('<main> t1 = 2 + 3 print t1 return');
     expect(text).toContain('constant-folding: t1 = 2 + 3 → t1 = 5');
   });

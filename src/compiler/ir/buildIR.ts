@@ -3,6 +3,7 @@ import type {
   Assign,
   BasicBlock,
   Block,
+  Call,
   Dest,
   Expr,
   For,
@@ -19,6 +20,7 @@ import type {
   Program,
   SemanticResult,
   Stmt,
+  SymbolId,
   Terminator,
   Type,
   VarDecl,
@@ -27,12 +29,20 @@ import type {
 
 /** Flattens the checked tree into three-address code. */
 export function buildIR(program: Program, semantic: SemanticResult): IRProgram {
-  return { functions: [new FunctionBuilder(semantic).buildMain(program)] };
+  // Instruction ids are unique in the whole program, so all functions share one counter.
+  let lastId = 0;
+  const newId = () => ++lastId;
+  const functions = program.items.filter((item) => item.kind === 'FuncDecl');
+  return {
+    functions: [
+      new FunctionBuilder(semantic, newId).buildMain(program),
+      ...functions.map((fn) => new FunctionBuilder(semantic, newId).buildFunction(fn)),
+    ],
+  };
 }
 
 /** Builds one function. */
 class FunctionBuilder {
-  private nextInstrId = 1;
   private nextTempId = 1;
   private nextLabel = 0;
   private readonly blocks: BasicBlock[] = [];
@@ -40,13 +50,29 @@ class FunctionBuilder {
   private open: { id: number; instrs: Instr[] } | null = null;
   private readonly loops: { breakTo: number; continueTo: number }[] = [];
 
-  constructor(private readonly semantic: SemanticResult) {}
+  constructor(
+    private readonly semantic: SemanticResult,
+    private readonly newId: () => number,
+  ) {}
 
   buildMain(program: Program): IRFunction {
     this.startBlock(this.newLabel());
     this.buildStatements(program.items);
     if (this.open) this.endBlock({ ...this.base([program.id]), op: 'return' });
     return { symbolId: null, name: '<main>', params: [], blocks: this.numberedBlocks() };
+  }
+
+  buildFunction(fn: FuncDecl): IRFunction {
+    this.startBlock(this.newLabel());
+    this.buildStatements(fn.body.body);
+    // Only a function without a return type can get here. The checker made sure of that.
+    if (this.open) this.endBlock({ ...this.base([fn.id]), op: 'return' });
+    return {
+      symbolId: this.symbolIdOf(fn.id),
+      name: fn.name,
+      params: fn.params.map((param) => this.symbolIdOf(param.id)),
+      blocks: this.numberedBlocks(),
+    };
   }
 
   // ---- Statements ----
@@ -83,10 +109,19 @@ class FunctionBuilder {
         return this.jump(this.innermostLoop().breakTo, statement.id);
       case 'Continue':
         return this.jump(this.innermostLoop().continueTo, statement.id);
+      case 'Return': {
+        const value = statement.value && this.buildExpression(statement.value);
+        const origins = [statement.id, ...(statement.value ? leafIds([statement.value]) : [])];
+        return this.endBlock({ ...this.base(origins), op: 'return', ...(value && { value }) });
+      }
+      case 'CallStmt': {
+        const { args, origins, fn } = this.buildCallParts(statement.call);
+        // No dest: the result is ignored. The call comes first, so it is the one blamed.
+        this.emit({ ...this.base([...origins, statement.id]), op: 'call', fn, args });
+        return;
+      }
       case 'FuncDecl':
-      case 'Return':
-      case 'CallStmt':
-        return notBuiltYet(statement.kind);
+        return; // built on its own, by buildFunction
     }
   }
 
@@ -215,11 +250,21 @@ class FunctionBuilder {
         return this.variable(expr.id);
       case 'Logical':
         return this.buildLogical(expr);
-      case 'Call':
+      case 'Call': {
+        const { args, origins, fn } = this.buildCallParts(expr);
+        const dest = this.tempFor(expr);
+        this.emit({ ...this.base(origins), op: 'call', dest, fn, args });
+        return dest;
+      }
       case 'ArrayLit':
       case 'Index':
         return notBuiltYet(expr.kind);
     }
+  }
+
+  private buildCallParts(call: Call) {
+    const args = call.args.map((arg) => this.buildExpression(arg));
+    return { args, origins: [call.id, ...leafIds(call.args)], fn: this.symbolIdOf(call.id) };
   }
 
   /**
@@ -296,13 +341,18 @@ class FunctionBuilder {
   // ---- Helpers ----
 
   private base(origins: NodeId[]): InstrBase {
-    return { id: this.nextInstrId++, origins };
+    return { id: this.newId(), origins };
+  }
+
+  private symbolIdOf(nodeId: NodeId): SymbolId {
+    const symbolId = this.semantic.bindings.get(nodeId);
+    if (symbolId === undefined) throw new Error(`Compiler bug: node ${nodeId} has no symbol`);
+    return symbolId;
   }
 
   /** The variable that a name or declaration refers to. */
   private variable(nodeId: NodeId): Dest {
-    const symbolId = this.semantic.bindings.get(nodeId);
-    if (symbolId === undefined) throw new Error(`Compiler bug: node ${nodeId} has no symbol`);
+    const symbolId = this.symbolIdOf(nodeId);
     const { name, type } = this.semantic.symbols[symbolId];
     return { kind: 'var', symbolId, name, type };
   }

@@ -143,14 +143,20 @@ function phaseTabs(result: CompileResult | null): Tab<PhaseId>[] {
       'ir',
       'IR',
       'Yahan tree ek seedhi list ban jata hai. Har line sirf ek kaam karti hai, aur t1 jaise naam beech ke natije rakhte hain.',
-      result?.ir && <IRPanel ir={result.ir} />,
+      result?.semantic && result.ir && (
+        <IRPanel ir={result.ir} symbols={result.semantic.symbols} />
+      ),
     ),
     tab(
       'optimize',
       'Optimize',
       'Optimizer code ko behtar banata hai, lekin program ka output kabhi nahi badalta.',
-      result?.ir && result.optimized && (
-        <OptimizePanel before={result.ir} result={result.optimized} />
+      result?.semantic && result.ir && result.optimized && (
+        <OptimizePanel
+          before={result.ir}
+          result={result.optimized}
+          symbols={result.semantic.symbols}
+        />
       ),
     ),
     tab(

@@ -1,18 +1,24 @@
 import type { OptimizeResult } from '../../compiler/optimizer/optimize';
-import type { IRProgram } from '../../compiler/shared/types';
+import type { IRProgram, SymbolInfo } from '../../compiler/shared/types';
 import { IRPanel } from '../ir/IRPanel';
 
-export function OptimizePanel({ before, result }: { before: IRProgram; result: OptimizeResult }) {
+interface Props {
+  before: IRProgram;
+  result: OptimizeResult;
+  symbols: SymbolInfo[];
+}
+
+export function OptimizePanel({ before, result, symbols }: Props) {
   return (
     <>
       <div className="side-by-side">
         <section>
           <h2>Pehle ({result.countBefore} instructions)</h2>
-          <IRPanel ir={before} />
+          <IRPanel ir={before} symbols={symbols} />
         </section>
         <section>
           <h2>Baad mein ({result.countAfter} instructions)</h2>
-          <IRPanel ir={result.ir} />
+          <IRPanel ir={result.ir} symbols={symbols} />
         </section>
       </div>
       <h2>Tabdeeliyan</h2>

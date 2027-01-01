@@ -3,14 +3,17 @@ import { buildSource as build } from '../../../tests/support/phases';
 import { childNodes } from '../parser/childNodes';
 import { formatFunction, formatInstr } from './format';
 
-const formatSource = (source: string) => build(source).ir.functions.map(formatFunction);
+function formatSource(source: string): string[][] {
+  const { ir, semantic } = build(source);
+  return ir.functions.map((fn) => formatFunction(fn, semantic.symbols));
+}
 
 describe('buildIR', () => {
   it('turns bolo(2 + 3); into three instructions in <main>', () => {
     const { ir } = build('bolo(2 + 3);');
     expect(ir.functions).toHaveLength(1);
     expect(ir.functions[0]).toMatchObject({ symbolId: null, name: '<main>', params: [] });
-    expect(formatFunction(ir.functions[0])).toEqual(['t1 = 2 + 3', 'print t1', 'return']);
+    expect(formatFunction(ir.functions[0], [])).toEqual(['t1 = 2 + 3', 'print t1', 'return']);
   });
 
   it('uses a new temp for each operation, innermost first', () => {
@@ -52,9 +55,8 @@ describe('origins', () => {
 
 it('formatInstr throws for an instruction that is not built yet', () => {
   const list = { kind: 'temp', id: 1, type: { kind: 'array', element: 'number' } } as const;
-  expect(() => formatInstr({ id: 1, origins: [1], op: 'length', dest: list, array: list })).toThrow(
-    'length is not supported yet',
-  );
+  const length = { id: 1, origins: [1], op: 'length', dest: list, array: list } as const;
+  expect(() => formatInstr({ ...length, origins: [1] }, [])).toThrow('length is not supported yet');
 });
 
 describe('types in the IR', () => {
@@ -141,5 +143,38 @@ describe('control flow', () => {
 
   it('leaves out code that can never run', () => {
     expect(formatSource('jabtak (sahi) { bas; bolo(1); }')[0]).not.toContain('print 1');
+  });
+});
+
+describe('functions', () => {
+  it('builds each function on its own, after <main>', () => {
+    const source = 'scene double(n: number): number { yelo n * 2; } double(1); bolo(double(2));';
+    expect(formatSource(source)).toEqual([
+      ['double(1)', 't1 = double(2)', 'print t1', 'return'],
+      ['t1 = n * 2', 'return t1'],
+    ]);
+    const { ir } = build(source);
+    expect(ir.functions.map((fn) => [fn.name, fn.params.length])).toEqual([
+      ['<main>', 0],
+      ['double', 1],
+    ]);
+  });
+
+  it('keeps instruction ids unique across functions', () => {
+    const { ir } = build('scene f() { bolo(1); } f(); bolo(2);');
+    const blocks = ir.functions.flatMap((fn) => fn.blocks);
+    const ids = blocks.flatMap((block) => [...block.instrs, block.terminator]).map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('ends a function that returns nothing with a plain return', () => {
+    expect(formatSource('scene f() { bolo(1); }')[1]).toEqual(['print 1', 'return']);
+  });
+
+  it('adds no extra return after agar and warna that both return', () => {
+    const source = 'scene f(a: yesno): number { agar (a) { yelo 1; } warna { yelo 2; } }';
+    expect(formatSource(source)[1]).toEqual([
+      'B0:', 'if a jump B1 else B2', 'B1:', 'return 1', 'B2:', 'return 2',
+    ]);
   });
 });

@@ -1,0 +1,5 @@
+scene f(n: number): number {
+  yelo f(n + 1);
+}
+bolo("shuru");
+bolo(f(0));

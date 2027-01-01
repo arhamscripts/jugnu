@@ -1,9 +1,12 @@
 import { formatValue, makeValue } from '../../runtime/value';
 import { notBuiltYet } from '../shared/bug';
-import type { Instr, IRFunction, Operand, Terminator } from '../shared/types';
+import type { Instr, IRFunction, Operand, SymbolInfo, Terminator } from '../shared/types';
 
-/** Writes one instruction the way SPEC section 8 shows it, such as `t1 = 2 + 3`. */
-export function formatInstr(instr: Instr | Terminator): string {
+/**
+ * Writes one instruction the way SPEC section 8 shows it, such as `t1 = 2 + 3`.
+ * The symbols supply the names of called functions.
+ */
+export function formatInstr(instr: Instr | Terminator, symbols: readonly SymbolInfo[]): string {
   switch (instr.op) {
     case 'binary': {
       const { dest, left, operator, right } = instr;
@@ -25,7 +28,10 @@ export function formatInstr(instr: Instr | Terminator): string {
       return `jump B${instr.target}`;
     case 'branch':
       return `if ${formatOperand(instr.cond)} jump B${instr.ifTrue} else B${instr.ifFalse}`;
-    case 'call':
+    case 'call': {
+      const call = `${symbols[instr.fn].name}(${formatList(instr.args)})`;
+      return instr.dest ? `${formatOperand(instr.dest)} = ${call}` : call;
+    }
     case 'newArray':
     case 'fillArray':
     case 'load':
@@ -36,10 +42,10 @@ export function formatInstr(instr: Instr | Terminator): string {
 }
 
 /** The lines of a function. Labels are added only when there is more than one block. */
-export function formatFunction(fn: IRFunction): string[] {
+export function formatFunction(fn: IRFunction, symbols: readonly SymbolInfo[]): string[] {
   return fn.blocks.flatMap(({ id, instrs, terminator }) => [
     ...(fn.blocks.length > 1 ? [`B${id}:`] : []),
-    ...[...instrs, terminator].map(formatInstr),
+    ...[...instrs, terminator].map((instr) => formatInstr(instr, symbols)),
   ]);
 }
 

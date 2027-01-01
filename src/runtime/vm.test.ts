@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { bytecodeFor } from '../../tests/support/phases';
 import type { BytecodeInstr, BytecodeProgram } from '../compiler/codegen/vm/bytecode';
 import type { Value } from './value';
 import { Vm } from './vm';
@@ -97,5 +98,27 @@ describe('runtime errors', () => {
     const vm = new Vm(program({ id: 1, op: 'JUMP', target: 0 }), { steps: 100 });
     vm.run();
     expect(vm.error).toMatchObject({ code: 'E507', span });
+  });
+});
+
+describe('call depth', () => {
+  const countDown = (depth: number) =>
+    `scene f(n: number) { agar (n > 1) { f(n - 1); } }\nf(${depth});`;
+
+  it('allows exactly the limit, not counting <main>', () => {
+    const vm = new Vm(bytecodeFor(countDown(1000)));
+    vm.run();
+    expect(vm.error).toBeNull();
+  });
+
+  it('stops the call after the limit and points at it', () => {
+    const source = countDown(1001);
+    const vm = new Vm(bytecodeFor(source));
+    vm.run();
+    expect(vm.error).toMatchObject({
+      code: 'E505',
+      args: { limit: '1000' },
+      span: { start: source.indexOf('f(n - 1)') },
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { formatInstr } from '../ir/format';
-import type { Instr, IRProgram, OptimizationStep } from '../shared/types';
+import type { Instr, IRProgram, OptimizationStep, SymbolInfo } from '../shared/types';
 import { foldConstants } from './foldConstants';
 
 export interface OptimizeResult {
@@ -10,7 +10,7 @@ export interface OptimizeResult {
 }
 
 /** Returns an improved copy of the IR and a log of every change. */
-export function optimize(ir: IRProgram): OptimizeResult {
+export function optimize(ir: IRProgram, symbols: readonly SymbolInfo[]): OptimizeResult {
   const steps: OptimizationStep[] = [];
 
   function fold(instr: Instr, functionName: string): Instr {
@@ -20,8 +20,8 @@ export function optimize(ir: IRProgram): OptimizeResult {
         round: 1, // one pass cannot create new work for itself, so M1 needs no second round
         pass: 'constant-folding',
         functionName,
-        before: formatInstr(instr),
-        after: formatInstr(folded),
+        before: formatInstr(instr, symbols),
+        after: formatInstr(folded, symbols),
         instrIds: [instr.id],
         origins: instr.origins,
       });

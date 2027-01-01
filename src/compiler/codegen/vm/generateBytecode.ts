@@ -9,6 +9,8 @@ import type {
   NodeId,
   Operand,
   Span,
+  SymbolId,
+  SymbolInfo,
   Terminator,
   Type,
 } from '../../shared/types';
@@ -32,9 +34,14 @@ const CAST_OPS: Readonly<Partial<Record<BaseType, SimpleOp>>> = {
 /** Turns three-address code into instructions for the stack machine. */
 export function generateBytecode(
   ir: IRProgram,
+  symbols: readonly SymbolInfo[],
   spans: ReadonlyMap<NodeId, Span>,
 ): BytecodeProgram {
-  return { functions: ir.functions.map(generateFunction), blame: findBlame(ir, spans) };
+  const functionIndexes = new Map(ir.functions.map((fn, index) => [fn.symbolId, index]));
+  return {
+    functions: ir.functions.map((fn) => generateFunction(fn, symbols, functionIndexes)),
+    blame: findBlame(ir, spans),
+  };
 }
 
 /** SPEC section 7.3: `origins[0]` is the node blamed for a runtime error. */
@@ -50,7 +57,11 @@ function findBlame(ir: IRProgram, spans: ReadonlyMap<NodeId, Span>): Map<number,
   return blame;
 }
 
-function generateFunction(fn: IRFunction): BytecodeFunction {
+function generateFunction(
+  fn: IRFunction,
+  symbols: readonly SymbolInfo[],
+  functionIndexes: ReadonlyMap<SymbolId | null, number>,
+): BytecodeFunction {
   const code: BytecodeInstr[] = [];
   const slotNames: string[] = [];
   const slots = new Map<string, number>();
@@ -64,6 +75,12 @@ function generateFunction(fn: IRFunction): BytecodeFunction {
     const slot = slotNames.push(place.kind === 'var' ? place.name : key) - 1;
     slots.set(key, slot);
     return slot;
+  }
+
+  // Parameters take the first slots, in order, which is where CALL puts the arguments.
+  for (const symbolId of fn.params) {
+    const { name, type } = symbols[symbolId];
+    slotFor({ kind: 'var', symbolId, name, type });
   }
 
   function push(id: number, operand: Operand): void {
@@ -111,8 +128,8 @@ function generateFunction(fn: IRFunction): BytecodeFunction {
         code.push({ id, op: 'PRINT', count: instr.args.length });
         return;
       case 'return':
-        if (instr.value) return notBuiltYet('returning a value');
-        code.push({ id, op: 'RETURN' });
+        if (instr.value) push(id, instr.value);
+        code.push({ id, op: instr.value ? 'RETURN_VALUE' : 'RETURN' });
         return;
       case 'jump':
         code.push({ id, op: 'JUMP', target: instr.target });
@@ -122,7 +139,17 @@ function generateFunction(fn: IRFunction): BytecodeFunction {
         code.push({ id, op: 'JUMP_IF_FALSE', target: instr.ifFalse });
         code.push({ id, op: 'JUMP', target: instr.ifTrue });
         return;
-      case 'call':
+      case 'call': {
+        const { name, type } = symbols[instr.fn];
+        const index = functionIndexes.get(instr.fn);
+        if (index === undefined) throw new Error(`Compiler bug: ${name} has no code`);
+        for (const arg of instr.args) push(id, arg);
+        code.push({ id, op: 'CALL', fn: index, name, argc: instr.args.length });
+        if (instr.dest) store(id, instr.dest);
+        // An ignored result would stay on the stack for ever.
+        else if (type.kind !== 'void') code.push({ id, op: 'POP' });
+        return;
+      }
       case 'newArray':
       case 'fillArray':
       case 'load':

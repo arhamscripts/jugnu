@@ -36,12 +36,14 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     (a, b) => a.span.start - b.span.start,
   );
 
-  const hasErrors = diagnostics.some((diagnostic) => diagnostic.severity === 'error');
-  const ir = semantic && !hasErrors ? buildIR(parsed.program, semantic) : null;
-  const optimized = ir && (options.optimize ?? true) ? optimize(ir) : null;
-  const finalIR = optimized?.ir ?? ir;
-  const spans = new Map(allNodes(parsed.program).map((node) => [node.id, node.span]));
-  const bytecode = finalIR && generateBytecode(finalIR, spans);
+  const result = { source, lexed, parsed, semantic, diagnostics };
 
-  return { source, lexed, parsed, semantic, ir, optimized, bytecode, diagnostics };
+  const hasErrors = diagnostics.some((diagnostic) => diagnostic.severity === 'error');
+  if (!semantic || hasErrors) return { ...result, ir: null, optimized: null, bytecode: null };
+
+  const ir = buildIR(parsed.program, semantic);
+  const optimized = (options.optimize ?? true) ? optimize(ir, semantic.symbols) : null;
+  const spans = new Map(allNodes(parsed.program).map((node) => [node.id, node.span]));
+  const bytecode = generateBytecode(optimized?.ir ?? ir, semantic.symbols, spans);
+  return { ...result, ir, optimized, bytecode };
 }

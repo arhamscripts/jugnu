@@ -1,0 +1,14 @@
+// Factorial ka program
+scene factorial(n: number): number {
+  agar (n <= 1) { yelo 1; }
+  yelo n * factorial(n - 1);
+}
+
+rakho x: number = factorial(5);
+bolo("Jawab:", x);
+
+agar (x > 100) {
+  bolo("Bara number");
+} warna {
+  bolo("Chota number");
+}

@@ -5,6 +5,7 @@ import type {
   Binary,
   Block,
   Break,
+  Call,
   Cast,
   Continue,
   Diagnostic,
@@ -15,6 +16,7 @@ import type {
   Name,
   NodeId,
   Program,
+  Return,
   SemanticResult,
   Span,
   Stmt,
@@ -24,7 +26,7 @@ import type {
   Unary,
   VarDecl,
 } from '../shared/types';
-import { neverContinues } from './flow';
+import { alwaysReturns, neverContinues } from './flow';
 import { formatType } from './formatType';
 import { SymbolTable } from './symbolTable';
 import {
@@ -47,7 +49,8 @@ export function analyze(program: Program): SemanticResult {
 }
 
 /**
- * Walks the tree once. Checks on expressions return null for a type that is unknown because of
+ * Collects the functions first, because they can be called before they are written. Then walks
+ * the tree once. Checks on expressions return null for a type that is unknown because of
  * an error already reported, and nothing complains about null. So one mistake gives one error.
  */
 class Analyzer {
@@ -58,10 +61,13 @@ class Analyzer {
   private readonly diagnostics: Diagnostic[] = [];
   private readonly readSymbols = new Set<SymbolId>();
   private readonly untypedSymbols = new Set<SymbolId>(); // declared with a broken value
+  private readonly topLevelVariables = new Set<string>();
   private loopDepth = 0;
+  private returnType: Type | null = null; // of the current function; null outside functions
 
   analyzeProgram(program: Program): SemanticResult {
     this.declareBuiltins();
+    this.declareFunctions(program);
     for (const item of program.items) this.checkItem(item);
     this.warnAboutUnusedVariables();
     return {
@@ -78,6 +84,27 @@ class Analyzer {
   private declareBuiltins(): void {
     this.table.declare({ name: 'kitne', kind: 'builtin', type: NUMBER, declaredAt: null });
     this.table.declare({ name: 'bharo', kind: 'builtin', type: VOID, declaredAt: null });
+  }
+
+  private declareFunctions({ items }: Program): void {
+    for (const item of items) {
+      if (item.kind === 'VarDecl') this.topLevelVariables.add(item.name);
+      if (item.kind !== 'FuncDecl') continue;
+
+      const { id, name, nameSpan, params, returnType } = item;
+      // Variables are not declared yet, so a variable above this function needs its own check.
+      const symbol = this.topLevelVariables.has(name)
+        ? null
+        : this.table.declare({
+            name,
+            kind: 'function',
+            type: returnType ? typeFromNode(returnType) : VOID,
+            paramTypes: params.map((param) => typeFromNode(param.type)),
+            declaredAt: nameSpan,
+          });
+      if (symbol) this.bindings.set(id, symbol.id);
+      else this.report('E302', nameSpan, { name });
+    }
   }
 
   private warnAboutUnusedVariables(): void {
@@ -120,9 +147,48 @@ class Analyzer {
       case 'Continue':
         return this.checkLoopExit(statement);
       case 'FuncDecl':
+        return this.checkFunction(statement);
       case 'Return':
-      case 'CallStmt':
-        return notBuiltYet(statement.kind);
+        return this.checkReturn(statement);
+      case 'CallStmt': {
+        // Not checkExpression, because a statement may ignore that there is no result.
+        const type = this.checkCall(statement.call);
+        if (type) this.types.set(statement.call.id, type);
+        return;
+      }
+    }
+  }
+
+  private checkFunction({ name, nameSpan, params, returnType, body }: FuncDecl): void {
+    // The parameters and the body share one scope, so the body's block does not open another.
+    this.table.openScope('function');
+    for (const param of params) {
+      const symbol = this.table.declare({
+        name: param.name,
+        kind: 'parameter',
+        type: typeFromNode(param.type),
+        declaredAt: param.nameSpan,
+      });
+      if (symbol) this.bindings.set(param.id, symbol.id);
+      else this.report('E302', param.nameSpan, { name: param.name });
+    }
+    this.returnType = returnType ? typeFromNode(returnType) : VOID;
+    this.checkStatements(body.body);
+    this.returnType = null;
+    this.table.closeScope();
+
+    if (returnType && !alwaysReturns(body)) this.report('E308', nameSpan, { name });
+  }
+
+  private checkReturn({ value, span }: Return): void {
+    const type = value && this.checkExpression(value);
+    if (!this.returnType) {
+      this.report('E309', span);
+    } else if (value) {
+      this.checkAssignable(value, type, this.returnType);
+    } else if (this.returnType.kind !== 'void') {
+      const args = { expected: formatType(this.returnType), found: formatType(VOID) };
+      this.report('E303', span, args);
     }
   }
 
@@ -207,6 +273,10 @@ class Analyzer {
   /** Finds the variable a name means and links them. Returns null after reporting an error. */
   private resolveVariable({ id, name, span }: Name): Type | null {
     const symbol = this.table.lookup(name);
+    if (this.isOutsideFunction(name, symbol)) {
+      this.report('E311', span, { name });
+      return null;
+    }
     if (!symbol) {
       this.reportUndeclared(name, span);
       return null;
@@ -217,6 +287,19 @@ class Analyzer {
       return null;
     }
     return this.untypedSymbols.has(symbol.id) ? null : symbol.type;
+  }
+
+  /**
+   * Whether a name inside a function means a top-level variable, which functions cannot use.
+   * It counts even if the variable is declared further down and is not in the table yet.
+   */
+  private isOutsideFunction(name: string, symbol: SymbolInfo | undefined): boolean {
+    if (!this.returnType) return false;
+    return symbol ? this.isTopLevelVariable(symbol) : this.topLevelVariables.has(name);
+  }
+
+  private isTopLevelVariable({ kind, scopeId }: SymbolInfo): boolean {
+    return kind === 'variable' && scopeId === 0;
   }
 
   private link(nodeId: NodeId, symbol: SymbolInfo, span: Span): void {
@@ -233,8 +316,13 @@ class Analyzer {
 
   // ---- Expressions ----
 
+  /** Checks an expression whose value is needed. */
   private checkExpression(expr: Expr): Type | null {
     const type = this.typeOf(expr);
+    if (type?.kind === 'void' && expr.kind === 'Call') {
+      this.report('E312', expr.span, { name: expr.callee });
+      return null;
+    }
     if (type) this.types.set(expr.id, type);
     return type;
   }
@@ -260,10 +348,41 @@ class Analyzer {
       case 'Name':
         return this.checkName(expr);
       case 'Call':
+        return this.checkCall(expr);
       case 'ArrayLit':
       case 'Index':
         return notBuiltYet(expr.kind);
     }
+  }
+
+  /** Returns the result type, which is void for a function that returns nothing. */
+  private checkCall(expr: Call): Type | null {
+    const { callee, calleeSpan, args } = expr;
+    const argTypes = args.map((arg) => this.checkExpression(arg));
+    const symbol = this.table.lookup(callee);
+    if (!symbol && !this.topLevelVariables.has(callee)) {
+      this.reportUndeclared(callee, calleeSpan);
+      return null;
+    }
+    if (symbol) this.link(expr.id, symbol, calleeSpan);
+    if (symbol?.kind === 'builtin') return notBuiltYet(callee);
+    if (symbol?.kind !== 'function') {
+      this.report('E307', calleeSpan, { name: callee });
+      return null;
+    }
+
+    const paramTypes = symbol.paramTypes ?? [];
+    if (this.checkArgumentCount(expr, paramTypes.length)) {
+      args.forEach((arg, i) => this.checkAssignable(arg, argTypes[i], paramTypes[i]));
+    }
+    return symbol.type;
+  }
+
+  private checkArgumentCount({ callee, args, span }: Call, expected: number): boolean {
+    if (args.length === expected) return true;
+    const counts = { expected: String(expected), found: String(args.length) };
+    this.report('E306', span, { name: callee, ...counts });
+    return false;
   }
 
   private checkUnary(expr: Unary): Type | null {
@@ -315,8 +434,11 @@ class Analyzer {
   }
 
   private reportUndeclared(name: string, span: Span): void {
-    const visibleNames = this.table.visible().map((symbol) => symbol.name);
-    this.report('E301', span, { name }, suggest(name, visibleNames));
+    // Suggesting a top-level variable inside a function would only lead to E311.
+    const usable = this.table
+      .visible()
+      .filter((symbol) => !this.returnType || !this.isTopLevelVariable(symbol));
+    this.report('E301', span, { name }, suggest(name, usable.map((symbol) => symbol.name)));
   }
 
   private report(

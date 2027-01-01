@@ -39,8 +39,7 @@ export class Vm {
     limits: Partial<Limits> = {},
   ) {
     this.limits = { ...DEFAULT_LIMITS, ...limits };
-    const main = program.functions[0];
-    this.frames.push({ fn: main, position: 0, slots: main.slotNames.map(() => null) });
+    this.enter(program.functions[0], []);
   }
 
   /** Runs to the end. It skips the snapshots that step() makes, because they are slow. */
@@ -168,8 +167,7 @@ export class Vm {
         return;
 
       case 'PRINT': {
-        const values = Array.from({ length: instr.count }, () => this.pop()).reverse();
-        this.output += `${values.map(formatValue).join(' ')}\n`;
+        this.output += `${this.popMany(instr.count).map(formatValue).join(' ')}\n`;
         return;
       }
       case 'JUMP':
@@ -178,10 +176,26 @@ export class Vm {
       case 'JUMP_IF_FALSE':
         if (!this.popYesno()) frame.position = instr.target;
         return;
+      case 'POP':
+        this.pop();
+        return;
+      case 'CALL': {
+        const depth = this.frames.length - 1;
+        const limit = this.limits.callDepth;
+        if (depth >= limit) return this.fail(instr, 'E505', { limit: String(limit) });
+        return this.enter(this.program.functions[instr.fn], this.popMany(instr.argc));
+      }
       case 'RETURN':
+      case 'RETURN_VALUE': // the value is already on the stack, which all frames share
         this.frames.pop();
         return;
     }
+  }
+
+  /** Starts a function. Its arguments go in the first slots. */
+  private enter(fn: BytecodeFunction, args: Value[]): void {
+    const slots = fn.slotNames.map((_name, slot) => args[slot] ?? null);
+    this.frames.push({ fn, position: 0, slots });
   }
 
   /** Stops the program with a runtime error, which is the user's mistake and not ours. */
@@ -208,6 +222,11 @@ export class Vm {
     const value = this.stack.pop();
     if (!value) throw new Error('Compiler bug: took a value from an empty stack');
     return value;
+  }
+
+  /** Takes several values off the stack and returns them in the order they were pushed. */
+  private popMany(count: number): Value[] {
+    return Array.from({ length: count }, () => this.pop()).reverse();
   }
 
   private popNumber(): number {

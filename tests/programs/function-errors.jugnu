@@ -1,0 +1,10 @@
+rakho bahar = 1;
+scene f(a: number): number {
+  agar (a > 1) { yelo bahar; }
+}
+bolo(f(1, 2));
+f("a");
+yelo;
+bahar();
+scene g() { }
+bolo(g());

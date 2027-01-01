@@ -1,0 +1,16 @@
+bolo(juft(10), juft(7));
+salaam("Ali", 2);
+
+scene juft(n: number): yesno {
+  agar (n == 0) { yelo sahi; }
+  yelo taaq(n - 1);
+}
+scene taaq(n: number): yesno {
+  agar (n == 0) { yelo galat; }
+  yelo juft(n - 1);
+}
+scene salaam(naam: text, dafa: number) {
+  agar (dafa == 0) { yelo; }
+  bolo("Salaam", naam);
+  salaam(naam, dafa - 1);
+}

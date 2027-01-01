@@ -8,7 +8,7 @@ export type SimpleOp =
   | 'CONCAT'
   | 'EQ' | 'NE' | 'LT' | 'LE' | 'GT' | 'GE' | 'NOT'
   | 'TO_I' | 'TO_F' | 'TO_S'
-  | 'RETURN';
+  | 'POP' | 'RETURN' | 'RETURN_VALUE';
 
 /** One VM instruction. `id` is the IR instruction it came from, which click-to-trace follows. */
 export type BytecodeInstr = { id: number } & (
@@ -17,6 +17,7 @@ export type BytecodeInstr = { id: number } & (
   | { op: 'LOAD'; slot: number }
   | { op: 'STORE'; slot: number }
   | { op: 'PRINT'; count: number }
+  | { op: 'CALL'; fn: number; name: string; argc: number } // fn is an index in `functions`
   | { op: 'JUMP' | 'JUMP_IF_FALSE'; target: number } // an index in the function's code
 );
 
@@ -39,6 +40,7 @@ export function formatBytecode(instr: BytecodeInstr): string {
   }
   if ('slot' in instr) return `${instr.op} ${instr.slot}`;
   if ('count' in instr) return `${instr.op} ${instr.count}`;
+  if ('argc' in instr) return `CALL ${instr.name} ${instr.argc}`;
   if ('target' in instr) return `${instr.op} ${instr.target}`;
   return instr.op;
 }

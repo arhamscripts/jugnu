@@ -219,3 +219,65 @@ describe('unreachable code', () => {
     expect(errorsIn(source)).toEqual(expected);
   });
 });
+
+describe('functions', () => {
+  it.each([
+    // Calls
+    ['bolo(f(1)); scene f(n: number): number { yelo n; }', []],
+    ['scene f(a: decimal) { bolo(a); } f(1);', []],
+    ['scene f(a: number) { bolo(a); } f(1.5);', ['E303 1.5']],
+    ['scene f(a: number) { bolo(a); } f();', ['E306 f()']],
+    ['scene f() { } f(1, 2);', ['E306 f(1, 2)']],
+    ['rakho x = 1; x();', ['E307 x']],
+    ['scene f() { x(); } rakho x = 1;', ['E307 x']],
+    ['f();', ['E301 f']],
+    ['scene f() { } bolo(f());', ['E312 f()']],
+    ['scene f() { } rakho x = f();', ['E312 f()']],
+    ['scene f() { } bolo(f);', ['E315 f']],
+    ['scene f() { } f = 1;', ['E315 f']],
+    // Returns
+    ['scene f(): number { }', ['E308 f']],
+    ['scene f(a: yesno): number { agar (a) { yelo 1; } }', ['E308 f']],
+    ['scene f(a: yesno): number { agar (a) { yelo 1; } warna { yelo 2; } }', []],
+    ['scene f(): number { jabtak (sahi) { yelo 1; } }', ['E308 f']],
+    ['scene f(): number { { yelo 1; } }', []],
+    ['scene f(): number { yelo; }', ['E303 yelo;']],
+    ['scene f(): number { yelo "a"; }', ['E303 "a"']],
+    ['scene f() { yelo 1; }', ['E303 1']],
+    ['scene f() { yelo; bolo(1); }', ['W402 bolo(1);']],
+    ['yelo 1;', ['E309 yelo 1;']],
+    ['jabtak (sahi) { f(); } scene f() { bas; }', ['E310 bas;']],
+    // Names
+    ['scene f(a: number, a: text) { }', ['E302 a']],
+    ['scene f(a: number) { rakho a = 1; }', ['E302 a']],
+    ['scene f() { } scene f() { }', ['E302 f']],
+    ['scene f() { } rakho f = 1;', ['E302 f']],
+    ['rakho f = 1; scene f() { }', ['E302 f']],
+    ['scene kitne() { }', ['E302 kitne']],
+    // Top-level variables
+    ['rakho x = 1; scene f() { bolo(x); }', ['E311 x']],
+    ['scene f() { x = 1; } rakho x = 1;', ['E311 x']],
+    ['rakho x = 1; scene f(x: number) { bolo(x); } f(x);', []],
+  ])('%s', (source, expected) => {
+    expect(errorsIn(source)).toEqual(expected);
+  });
+
+  it('points E302 at whichever declaration comes second', () => {
+    const second = (source: string) => analyze(parseSource(source)).diagnostics[0].span.line;
+    expect(second('rakho f = 1;\nscene f() { }')).toBe(2);
+    expect(second('scene f() { }\nrakho f = 1;')).toBe(2);
+  });
+
+  it('stores the types of the parameters and the result', () => {
+    const { symbols } = analyze(parseSource('scene f(a: number, b: text[]): yesno { yelo sahi; }'));
+    const fn = symbols.find((symbol) => symbol.name === 'f');
+    expect(fn?.paramTypes?.map(formatType)).toEqual(['number', 'text[]']);
+    expect(fn && formatType(fn.type)).toBe('yesno');
+  });
+
+  it('does not suggest a top-level variable inside a function', () => {
+    const { diagnostics } = analyze(parseSource('rakho count = 1; scene f() { bolo(cuont); }'));
+    expect(diagnostics).toMatchObject([{ code: 'E301' }]);
+    expect(diagnostics[0].suggestion).toBeUndefined();
+  });
+});
