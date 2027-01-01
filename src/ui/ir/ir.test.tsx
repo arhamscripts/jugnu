@@ -23,6 +23,15 @@ describe('Optimize', () => {
   });
 });
 
+it('Optimize shows both versions as lists, without the switch to a graph', () => {
+  const html = renderToStaticMarkup(
+    <OptimizePanel before={ir} result={optimized} symbols={semantic.symbols} />,
+  );
+  expect(html).not.toContain('type="radio"');
+  const panel = renderToStaticMarkup(<IRPanel ir={ir} symbols={semantic.symbols} />);
+  expect(panel.match(/type="radio"/g)).toHaveLength(2);
+});
+
 describe('IR', () => {
   const { semantic: names, ir: blocks } = compile(
     'scene f(a: number, b: text[]) {\n  agar (a > 0) { rakho c = a; bolo(c, b[0]); }\n}\nf(1, ["x"]);',

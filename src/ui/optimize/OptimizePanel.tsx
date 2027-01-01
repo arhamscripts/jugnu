@@ -1,7 +1,7 @@
 import { formatRemoval } from '../../compiler/diagnostics/catalog';
 import type { OptimizeResult } from '../../compiler/optimizer/optimize';
 import type { IRProgram, OptimizationStep, SymbolInfo } from '../../compiler/shared/types';
-import { IRPanel } from '../ir/IRPanel';
+import { IRList } from '../ir/IRPanel';
 import { texts, useLanguage, useTexts } from '../language/language';
 import { LongList } from '../list/LongList';
 import { Pick } from '../list/Pick';
@@ -39,13 +39,13 @@ export function OptimizePanel({ before, result, symbols }: Props) {
         <section>
           <h2>{t.before(result.countBefore)}</h2>
           <div className="scroll-box">
-            <IRPanel ir={before} symbols={symbols} />
+            <IRList ir={before} symbols={symbols} />
           </div>
         </section>
         <section>
           <h2>{t.after(result.countAfter)}</h2>
           <div className="scroll-box">
-            <IRPanel ir={result.ir} symbols={symbols} />
+            <IRList ir={result.ir} symbols={symbols} />
           </div>
         </section>
       </div>

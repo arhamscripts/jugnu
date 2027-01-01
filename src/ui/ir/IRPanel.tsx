@@ -53,7 +53,7 @@ export function IRPanel({ ir, symbols }: Props) {
 }
 
 /** The IR as one flat list. Function names and block labels are rows in between. */
-function IRList({ ir, symbols }: Props) {
+export function IRList({ ir, symbols }: Props) {
   const rows = useMemo(() => irRows(ir), [ir]);
   return (
     <LongList

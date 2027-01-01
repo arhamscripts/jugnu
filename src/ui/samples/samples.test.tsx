@@ -81,6 +81,7 @@ describe('programs of the user', () => {
     programs = pick(pick(programs, 'sorting'), 'own-0');
     expect(sourceOf(programs)).toBe('bolo(1);');
     expect(editProgram(programs, '').own).toEqual(['', 'bolo(2);']);
+    expect(editProgram(pick(programs, 'own-1'), '').own).toEqual(['bolo(1);', '']);
   });
 
   it('does not make a program when nothing changed', () => {
