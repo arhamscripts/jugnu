@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Diagnostic } from '../shared/types';
 import { catalog, formatDiagnostic } from './catalog';
@@ -47,4 +48,21 @@ it('every message uses the same arguments in both languages', () => {
   for (const message of Object.values(catalog)) {
     expect(placeholders(message.ur)).toEqual(placeholders(message.en));
   }
+});
+
+it('has every code in SPEC section 6, and no others', () => {
+  const spec = readFileSync(new URL('../../../SPEC.md', import.meta.url), 'utf8');
+  const codes = Array.from(spec.matchAll(/^\| ([EW]\d{3}) \|/gm), (match) => match[1]);
+  expect(Object.keys(catalog).sort()).toEqual(codes.sort());
+});
+
+it('adds the suggestion exactly as SPEC section 6 shows it', () => {
+  const error = { ...diagnostic('E301', { name: 'cuont' }), suggestion: 'count' };
+  error.span.line = 5;
+  expect(formatDiagnostic(error, 'ur')).toBe(
+    'Line 5: `cuont` naam ka koi variable nahi mila. Kya aap `count` likhna chahte thay?',
+  );
+  expect(formatDiagnostic(error, 'en')).toBe(
+    'Line 5: `cuont` is not declared. Did you mean `count`?',
+  );
 });

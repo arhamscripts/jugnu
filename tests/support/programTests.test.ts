@@ -74,7 +74,7 @@ describe('readErrorCodes', () => {
     expect(codes).toContain('E101');
     expect(codes).toContain('E508');
     expect(codes).not.toContain('W401');
-    expect(codes.size).toBe(33);
+    expect(codes.size).toBe(34);
   });
 });
 

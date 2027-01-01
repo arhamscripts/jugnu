@@ -149,7 +149,8 @@ arrayLit     = "[" expression { "," expression } "]" ;
 - For a statement that starts with an identifier, parse a `postfix` expression first. If `=` follows, check that it is a valid `target` (else E202). Otherwise it must be a call (else E203).
 - Binary arithmetic and logic are left-associative. Comparisons do not chain: `a < b < c` is E204.
 - `nahi` binds looser than comparison, so `nahi x == y` means `nahi (x == y)`.
-- **Error recovery:** after a syntax error, skip to the next `;`, `}` or statement keyword and continue, so one compile can report several errors.
+- **Error recovery:** after a syntax error, skip to the next `;`, `}` or statement keyword and continue, so one compile can report several errors. After an error in the header of `agar`, `jabtak`, `phirse` or `scene`, skip to its block and continue there.
+- **One mistake, one error:** do not report a syntax error if an error token comes before it in the same statement.
 
 ---
 
@@ -181,6 +182,7 @@ Array elements must be one of the four base types. A function without a return t
 | `< <= > >=` | both numeric | `yesno` |
 | `== !=` | same base type, or both numeric | `yesno` |
 | `aur ya nahi` | `yesno` | `yesno` |
+| `[ ]` (index) | an array, then a `number` | the element type |
 
 - Integer division truncates toward zero. `-2147483648 / -1` wraps to `-2147483648`.
 - Integer `/` or `%` by zero is runtime error E501. Decimal division follows IEEE rules.
@@ -192,6 +194,7 @@ Array elements must be one of the four base types. A function without a return t
 - **Automatic:** only `number` to `decimal`, in mixed arithmetic or comparison, assignment, arguments and return values. Array types never convert.
 - **Explicit:** `number(x)` takes either numeric type and drops the decimal part (E504 if the result does not fit or is NaN). `decimal(x)` takes either numeric type. `text(x)` takes any base type.
 - Every other conversion is E314.
+- Using an array where only a base type fits, such as in `bolo` or inside another array, is E303.
 
 ### 5.4 Names and scopes
 
@@ -199,6 +202,7 @@ Array elements must be one of the four base types. A function without a return t
 - Declaring a name twice in one scope is E302. An inner scope may shadow an outer one.
 - A variable is visible only after its declaration ends. Functions are visible everywhere, so they can be called before they are written.
 - Functions, variables and built-ins share one namespace. Built-in names cannot be redeclared.
+- A function can only be called. Using its name like a variable is E315.
 - Functions are declared only at the top level (E205).
 - **Functions cannot use top-level variables (E311).** They must receive them as parameters. This prevents a function from reading a variable before it has a value.
 
@@ -258,6 +262,7 @@ Each message exists in Roman Urdu and English in one catalog file. Compiler code
 | E312 | Semantic | using the result of a function that returns nothing |
 | E313 | Semantic | array elements have different types |
 | E314 | Semantic | conversion not supported |
+| E315 | Semantic | function used like a variable |
 | W401 | Semantic | variable never used |
 | W402 | Semantic | code can never run |
 | E501 | Runtime | division by zero |
@@ -427,6 +432,7 @@ interface ParseResult { program: Program; diagnostics: Diagnostic[] }
 - In an assignment to an `Index`, its `array` must be a `Name` (else E202).
 - A statement with a syntax error is left out of the tree. There is no error node.
 - `bindings` has an entry for every `Name`, `Call`, `VarDecl`, `Param` and `FuncDecl` node.
+- Built-in functions accept more than one type, so their symbols have no `paramTypes`. The real result type of each call is in `types`. The `type` of `bharo` is only a placeholder.
 
 ### 7.3 Intermediate representation (IR)
 
@@ -540,7 +546,7 @@ The VM exposes `step()`, which runs one instruction and returns the current inst
 
 ### 7.7 Limits shared by both backends
 
-- Call depth: 1,000. The WebAssembly backend counts it in a global.
+- Call depth: 1,000, not counting `<main>`. The 1,001st nested call is E505. The WebAssembly backend counts it in a global.
 - Array memory: 1,000,000 slots per run. Each array uses its length plus one.
 - Time: programs run in a Web Worker, which is stopped after 10 seconds. The VM also stops after 50,000,000 steps.
 

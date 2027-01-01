@@ -5,9 +5,11 @@ type Message = Record<Language, string>;
 
 /** Every message, by code (SPEC section 6). `{name}` is filled from the diagnostic's args. */
 export const catalog: Readonly<Record<string, Message>> = {
-  E101: {
-    ur: '{text} Jugnu ka hissa nahi hai.',
-    en: '{text} is not part of Jugnu.',
+  // Lexer
+  E101: { ur: '{text} Jugnu ka hissa nahi hai.', en: '{text} is not part of Jugnu.' },
+  E102: {
+    ur: 'Ye text band nahi hua. Isi line par aakhri " lagayein.',
+    en: 'This text is not closed. Add the closing " on the same line.',
   },
   E103: {
     ur: '{text} sahi number nahi hai. Number ke foran baad harf nahi aa sakta.',
@@ -17,28 +19,177 @@ export const catalog: Readonly<Record<string, Message>> = {
     ur: '{text} bohat bara number hai. Sab se bara number {max} hai.',
     en: '{text} is too large. The largest number is {max}.',
   },
+  E105: {
+    ur: 'Ye comment band nahi hua. Aakhir mein */ lagayein.',
+    en: 'This comment is not closed. Add */ at the end.',
+  },
+  E106: {
+    ur: '{text} text mein nahi chalta. Sirf \\n, \\t, \\" aur \\\\ chalte hain.',
+    en: '{text} is not allowed in text. Only \\n, \\t, \\" and \\\\ are.',
+  },
+
+  // Parser
   E201: {
     ur: 'Yahan {expected} hona chahiye tha, lekin {found} mila.',
     en: 'Expected {expected} but found {found}.',
   },
+  E202: {
+    ur: 'Is cheez mein value nahi rakhi ja sakti. = se pehle variable ya array ka hissa likhein.',
+    en: 'A value cannot be stored here. Write a variable or an array element before =.',
+  },
+  E203: {
+    ur: 'Ye akela statement nahi ban sakta, kyun ke is se kuch hota nahi.',
+    en: 'This cannot be a statement on its own, because it does nothing.',
+  },
+  E204: {
+    ur: 'Do comparisons ek saath nahi aa sakte. `a < b aur b < c` ki tarah likhein.',
+    en: 'Comparisons cannot be chained. Write them like `a < b aur b < c`.',
+  },
+  E205: {
+    ur: 'Function kisi block ke andar nahi ban sakta. Isay bahar likhein.',
+    en: 'A function cannot be declared inside a block. Move it outside.',
+  },
+
+  // Semantic analysis
+  E301: {
+    ur: '{name} naam ka koi variable nahi mila.',
+    en: '{name} is not declared.',
+  },
+  E302: {
+    ur: '{name} naam pehle se istemal ho chuka hai.',
+    en: '{name} is already declared.',
+  },
+  E303: {
+    ur: 'Yahan {expected} chahiye tha, lekin {found} mila.',
+    en: 'This needs {expected} but got {found}.',
+  },
+  E304: {
+    ur: '{operator} in types par nahi chalta: {types}.',
+    en: '{operator} does not work on these types: {types}.',
+  },
+  E305: {
+    ur: 'Condition yesno honi chahiye, lekin {found} mila.',
+    en: 'A condition must be yesno, but this is {found}.',
+  },
+  E306: {
+    ur: '{name} ko {expected} values chahiye, lekin {found} mili.',
+    en: '{name} needs this many values: {expected}. It got {found}.',
+  },
+  E307: {
+    ur: '{name} function nahi hai, is liye isay call nahi kar sakte.',
+    en: '{name} is not a function, so it cannot be called.',
+  },
+  E308: {
+    ur: '{name} har raste par value wapas nahi karta. Kahin yelo reh gaya hai.',
+    en: '{name} does not return a value on every path. A yelo is missing.',
+  },
+  E309: {
+    ur: 'yelo sirf function ke andar chalta hai.',
+    en: 'yelo only works inside a function.',
+  },
+  E310: {
+    ur: '{keyword} sirf loop ke andar chalta hai.',
+    en: '{keyword} only works inside a loop.',
+  },
+  E311: {
+    ur: '{name} function ke bahar ka variable hai. Isay parameter ke zariye andar bhejein.',
+    en: '{name} is declared outside this function. Pass it in as a parameter.',
+  },
+  E312: {
+    ur: '{name} koi value wapas nahi karta, is liye yahan istemal nahi ho sakta.',
+    en: '{name} does not return a value, so it cannot be used here.',
+  },
+  E313: {
+    ur: 'Array ki har value ki type ek jaisi honi chahiye: {expected} ke saath {found} mila.',
+    en: 'Every value in an array must have the same type: found {found} with {expected}.',
+  },
+  E314: {
+    ur: '{from} ko {to} mein nahi badal sakte.',
+    en: '{from} cannot be converted to {to}.',
+  },
+  E315: {
+    ur: '{name} function hai, variable nahi. Isay () ke saath call karein.',
+    en: '{name} is a function, not a variable. Call it with ().',
+  },
+  W401: {
+    ur: '{name} kabhi istemal nahi hua.',
+    en: '{name} is never used.',
+  },
+  W402: {
+    ur: 'Ye code kabhi nahi chalega.',
+    en: 'This code can never run.',
+  },
+
+  // While running
+  E501: { ur: 'Zero se divide nahi kar sakte.', en: 'Cannot divide by zero.' },
+  E502: {
+    ur: 'Array mein {index} number ki jagah nahi hai. Is ki length {length} hai.',
+    en: 'The array has no position {index}. Its length is {length}.',
+  },
+  E503: {
+    ur: 'Array ki length {size} nahi ho sakti.',
+    en: 'An array cannot have the length {size}.',
+  },
+  E504: {
+    ur: '{value} number mein nahi aa sakta.',
+    en: '{value} does not fit in number.',
+  },
+  E505: {
+    ur: 'Functions ne ek doosre ko {limit} se zyada dafa andar andar call kiya.',
+    en: 'Function calls are nested more than {limit} deep.',
+  },
+  E506: {
+    ur: 'Arrays ki memory khatam ho gayi.',
+    en: 'The memory for arrays is used up.',
+  },
+  E507: {
+    ur: 'Program bohat der se chal raha tha, is liye rok diya. Loop ki condition dekhein.',
+    en: 'The program ran for too long and was stopped. Check your loop conditions.',
+  },
+  E508: {
+    ur: 'Program ne {limit} se zyada lines print kar di, is liye rok diya.',
+    en: 'The program printed more than {limit} lines and was stopped.',
+  },
 };
 
-// Arguments that name part of the grammar instead of quoting the user's code.
+// Arguments that name part of the language instead of quoting the user's code.
 // No token can look like `<eof>`, so these never clash with something the user typed.
-const grammarTerms: Readonly<Record<string, Message>> = {
+const terms: Readonly<Record<string, Message>> = {
   '<expression>': { ur: 'koi value', en: 'a value' },
   '<statement>': { ur: 'koi statement', en: 'a statement' },
+  '<name>': { ur: 'koi naam', en: 'a name' },
+  '<type>': { ur: 'koi type', en: 'a type' },
   '<eof>': { ur: 'program ka end', en: 'the end of the program' },
+  '<basetype>': { ur: 'number, decimal, text ya yesno', en: 'number, decimal, text or yesno' },
+  '<array>': { ur: 'koi array', en: 'an array' },
+};
+
+const suggestionText: Message = {
+  ur: ' Kya aap {name} likhna chahte thay?',
+  en: ' Did you mean {name}?',
 };
 
 export function formatDiagnostic(diagnostic: Diagnostic, language: Language): string {
-  const { code, args, span } = diagnostic;
+  const { code, args, span, suggestion } = diagnostic;
   if (!Object.hasOwn(catalog, code)) throw new Error(`${code} is not in the catalog`);
 
-  const text = catalog[code][language].replace(/\{(\w+)\}/g, (_match, name: string) => {
+  const text = fill(catalog[code][language], args, language, code);
+  const hint =
+    suggestion === undefined
+      ? ''
+      : fill(suggestionText[language], { name: suggestion }, language, code);
+  return `Line ${span.line}: ${text}${hint}`;
+}
+
+function fill(
+  template: string,
+  args: Record<string, string>,
+  language: Language,
+  code: string,
+): string {
+  return template.replace(/\{(\w+)\}/g, (_match, name: string) => {
     if (!Object.hasOwn(args, name)) throw new Error(`${code} needs the argument "${name}"`);
     const value = args[name];
-    return Object.hasOwn(grammarTerms, value) ? grammarTerms[value][language] : `\`${value}\``;
+    return Object.hasOwn(terms, value) ? terms[value][language] : `\`${value}\``;
   });
-  return `Line ${span.line}: ${text}`;
 }
