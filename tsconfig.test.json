@@ -3,7 +3,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"],
+    "types": ["node", "vite/client"], // vite/client knows `.css` imports
     "jsx": "react-jsx",
     "tsBuildInfoFile": "./node_modules/.tmp/test.tsbuildinfo"
   },
